@@ -55,7 +55,7 @@
     { key: '其他', type: '其他' },
   ];
 
-  const K_LADDER = [30, 50, 70, 100, 150, 200, 300, 400, 500];
+  const K_LADDER = [20, 40, 60, 80, 100, 150, 200, 250, 300, 350, 400, 450, 500];
   const MAX_ORDERED = 10;
   const MAX_UNORDERED = 8;
 
@@ -65,7 +65,7 @@
     activeTab: 'pathfinder',
     mode: 'hop', // 'hop' | 'cost' | 'compare'
     kStepIdx: 0,
-    pageSize: 50,
+    pageSize: 20,
     pages: { hop: 1, cost: 1 },
     startLevel: null, // string (level name)
     orderedWaypoints: [], // string[] (in strict relative order)
@@ -569,7 +569,7 @@
     orderedNames = [],
     unorderedNames = []
   ) {
-    const limitK = Math.max(1, Math.min(K_LADDER[K_LADDER.length - 1], Math.floor(Number(K)) || 30));
+    const limitK = Math.max(1, Math.min(K_LADDER[K_LADDER.length - 1], Math.floor(Number(K)) || 20));
     const hasTarget = Boolean(targetName);
     const cleanOrdered = orderedNames.filter((n) => db.levelsByName.has(n));
     const cleanUnordered = Array.from(new Set(unorderedNames.filter((n) => db.levelsByName.has(n))));
@@ -1622,7 +1622,7 @@
           <button type="button" class="btn btn-primary load-more-btn js-load-more">
             載入更多路線（擴展至前 ${nextK} 條）
           </button>
-          <span class="load-more-status">目前已計算前 ${curK} 條 · 階梯上限：30 → 50 → 70 → 100 → 150 → 200 → 300 → 400 → 500</span>
+          <span class="load-more-status">目前已計算前 ${curK} 條 · 階梯：${K_LADDER.join(' → ')}</span>
         </div>
       `;
     }
@@ -2367,9 +2367,9 @@
       });
     });
 
-    // Page size selector (5, 10, 20, 30, 50, 100)
+    // Page size selector (5, 10, 20, 50)
     $('#select-page-size').addEventListener('change', (e) => {
-      state.pageSize = Number(e.target.value) || 50;
+      state.pageSize = Number(e.target.value) || 20;
       state.pages = { hop: 1, cost: 1 };
       if (state.lastResults) renderCurrentResults();
     });
