@@ -515,6 +515,10 @@ code,
   flex-wrap: wrap;
 }
 
+.endpoint-grid .label-row {
+  min-height: 30px;
+}
+
 .field-label {
   display: inline-flex;
   align-items: center;
@@ -565,8 +569,9 @@ code,
   color: var(--text-secondary);
   font: inherit;
   font-size: 0.74rem;
+  line-height: 1.4;
   font-weight: 600;
-  padding: 2px 8px;
+  padding: 3px 8px;
   border-radius: 5px;
   cursor: pointer;
   transition: all 0.14s ease;
@@ -578,7 +583,7 @@ code,
 }
 
 .swap-col {
-  padding-top: 28px;
+  padding-top: 41px;
 }
 
 .swap-btn {

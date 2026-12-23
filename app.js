@@ -91,7 +91,7 @@
   function hasValidSearchQuery() {
     return Boolean(
       state.startLevel &&
-        (state.target || state.orderedWaypoints.length > 0 || state.unorderedWaypoints.length > 0)
+      (state.target || state.orderedWaypoints.length > 0 || state.unorderedWaypoints.length > 0)
     );
   }
 
@@ -824,12 +824,14 @@
     getItems,
     onSelect,
     onClear,
+    ignoreOutsideSelector = null,
   }) {
     let currentItems = [];
     let highlightIdx = -1;
+    const comboId = inputEl.closest('.combobox').id;
 
-    function openDropdown() {
-      renderDropdown(inputEl.value);
+    function openDropdown(overrideQuery) {
+      renderDropdown(overrideQuery !== undefined ? overrideQuery : inputEl.value);
       dropdownEl.hidden = false;
       inputEl.setAttribute('aria-expanded', 'true');
     }
@@ -890,6 +892,18 @@
       openDropdown();
     });
 
+    inputEl.addEventListener('mousedown', () => {
+      if (document.activeElement === inputEl && dropdownEl.hidden) {
+        openDropdown();
+      }
+    });
+
+    inputEl.addEventListener('click', () => {
+      if (dropdownEl.hidden) {
+        openDropdown();
+      }
+    });
+
     inputEl.addEventListener('input', () => {
       if (clearBtnEl) clearBtnEl.hidden = inputEl.value.length === 0;
       openDropdown();
@@ -914,7 +928,7 @@
         } else {
           runPathSearch();
         }
-      } else if (e.key === 'Escape') {
+      } else if (e.key === 'Escape' || e.key === 'Tab') {
         closeDropdown();
       }
     });
@@ -940,13 +954,15 @@
       });
     }
 
-    document.addEventListener('click', (e) => {
-      if (!e.target.closest(`#${inputEl.closest('.combobox').id}`)) {
+    document.addEventListener('mousedown', (e) => {
+      const inCombo = e.target.closest(`#${comboId}`);
+      const inIgnored = ignoreOutsideSelector && e.target.closest(ignoreOutsideSelector);
+      if (!inCombo && !inIgnored) {
         closeDropdown();
       }
     });
 
-    return { closeDropdown, renderDropdown };
+    return { openDropdown, closeDropdown, renderDropdown };
   }
 
   function updateEndpointPills() {
@@ -1253,8 +1269,8 @@
     }
     const milestoneBadgesHtml = milestoneTags
       ? milestoneTags
-          .map((t) => `<span class="milestone-tag ${t.type}">${escapeHtml(t.label)}</span>`)
-          .join('')
+        .map((t) => `<span class="milestone-tag ${t.type}">${escapeHtml(t.label)}</span>`)
+        .join('')
       : '';
     const endingBadges = getLevelEndingSummaryBadges(lv);
 
@@ -1265,8 +1281,8 @@
           <p class="level-endings-title">此樓層收錄結局（${lv.endings.length}）</p>
           <div class="mini-ending-list">
             ${lv.endings
-              .map(
-                (end) => `
+          .map(
+            (end) => `
               <div class="mini-ending-item">
                 <div class="mini-ending-head">
                   <span class="mini-ending-name">${escapeHtml(end.name)}</span>
@@ -1286,8 +1302,8 @@
                   ${end.note ? `<div class="step-row"><span class="step-row-k">備註</span><span class="step-row-v">${escapeHtml(end.note)}</span></div>` : ''}
                 </div>
               </div>`
-              )
-              .join('')}
+          )
+          .join('')}
           </div>
         </div>`
         : '';
@@ -1374,8 +1390,8 @@
         </button>
         <div class="alt-edges-list" hidden>
           ${tr.alternatives
-            .map(
-              (alt) => `
+          .map(
+            (alt) => `
             <div class="alt-edge-card">
               <div class="step-card-top">
                 <div class="step-badges">
@@ -1389,8 +1405,8 @@
                 ${renderEdgeRowsHtml(alt.edge)}
               </div>
             </div>`
-            )
-            .join('')}
+          )
+          .join('')}
         </div>`
         : '';
 
@@ -1653,11 +1669,10 @@
     return `
       <div class="no-results-box">
         <h3>找不到從「${escapeHtml(startName)}」出發且符合條件（${escapeHtml(routeDesc)}）的可用路徑</h3>
-        <p>${
-          hints.length > 0
-            ? `建議調整篩選條件：${hints.join('、')}。`
-            : '在現有資料庫紀錄中，這些節點之間目前沒有相連的有向轉換路徑。'
-        }</p>
+        <p>${hints.length > 0
+        ? `建議調整篩選條件：${hints.join('、')}。`
+        : '在現有資料庫紀錄中，這些節點之間目前沒有相連的有向轉換路徑。'
+      }</p>
       </div>
     `;
   }
@@ -1906,11 +1921,10 @@
     });
 
     const totalVisible = getVisibleLevels().length;
-    $('#levels-dir-meta').textContent = `顯示 ${filtered.length} / ${totalVisible} 個樓層${
-      state.filters.excludeHell && state.db.hellCount > 0
+    $('#levels-dir-meta').textContent = `顯示 ${filtered.length} / ${totalVisible} 個樓層${state.filters.excludeHell && state.db.hellCount > 0
         ? `（已屏蔽 ${state.db.hellCount} 個「純陰間」樓層，可於路徑頁取消屏蔽）`
         : ''
-    }`;
+      }`;
 
     const listEl = $('#levels-list');
     if (filtered.length === 0) {
@@ -1941,19 +1955,18 @@
             ${lv.stability ? `<div><strong>穩定度：</strong>${escapeHtml(lv.stability)}</div>` : ''}
             ${lv.entities ? `<div><strong>實體狀況：</strong>${escapeHtml(lv.entities)}</div>` : ''}
             ${lv.note ? `<div><strong>備註：</strong>${escapeHtml(lv.note)}</div>` : ''}
-            ${
-              lv.endings.length > 0
-                ? `<div class="dir-edges-preview">
+            ${lv.endings.length > 0
+            ? `<div class="dir-edges-preview">
                     <strong>收錄結局（${lv.endings.length}）：</strong>
                     ${lv.endings
-                      .map(
-                        (e) =>
-                          `<div class="dir-edge-row">${renderEndingTypeBadgeHtml(e.type)} <strong>${escapeHtml(e.name)}</strong>${e.choice ? ` — ${escapeHtml(e.choice)}` : ''}</div>`
-                      )
-                      .join('')}
+              .map(
+                (e) =>
+                  `<div class="dir-edge-row">${renderEndingTypeBadgeHtml(e.type)} <strong>${escapeHtml(e.name)}</strong>${e.choice ? ` — ${escapeHtml(e.choice)}` : ''}</div>`
+              )
+              .join('')}
                   </div>`
-                : ''
-            }
+            : ''
+          }
           </div>
           <div class="dir-card-footer">
             <span class="badge badge-muted">入口 ${inCount} · 出口 ${outCount}</span>
@@ -2052,18 +2065,18 @@
           <h3 style="margin:0 0 12px">${escapeHtml(sheetName)}（${rows.length} 筆）</h3>
           <div class="directory-grid">
             ${rows
-              .map(
-                (r) => `
+            .map(
+              (r) => `
               <article class="dir-card">
                 <div class="dir-card-body">
                   ${cols
-                    .filter((c) => cleanStr(r[c]) !== '')
-                    .map((c) => `<div><strong>${escapeHtml(c)}：</strong>${escapeHtml(r[c])}</div>`)
-                    .join('')}
+                  .filter((c) => cleanStr(r[c]) !== '')
+                  .map((c) => `<div><strong>${escapeHtml(c)}：</strong>${escapeHtml(r[c])}</div>`)
+                  .join('')}
                 </div>
               </article>`
-              )
-              .join('')}
+            )
+            .join('')}
           </div>
         </section>`;
       })
@@ -2357,13 +2370,22 @@
       });
     });
 
+    let targetCombobox = null;
+
     // Target type mini pills
     $$('.mini-pill').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.targetFilter = btn.dataset.targetFilter;
         $$('.mini-pill').forEach((b) => b.classList.toggle('active', b === btn));
         const input = $('#target-input');
+        const isMismatchedSelection =
+          state.target &&
+          ((state.targetFilter === 'level' && state.target.type === 'ending') ||
+            (state.targetFilter === 'ending' && state.target.type === 'level'));
         input.focus();
+        if (targetCombobox) {
+          targetCombobox.openDropdown(isMismatchedSelection ? '' : undefined);
+        }
       });
     });
 
@@ -2443,7 +2465,7 @@
       setTargetLevel(null, true);
       renderWaypointChips();
       resetResultsToEmptyHero();
-      showToast('已清除終點與所有必經樓層（已保留起點）');
+      showToast('已清除終點與所有必經樓層（保留起點）');
     });
 
     // Search & Swap buttons
@@ -2491,10 +2513,11 @@
       },
     });
 
-    setupCombobox({
+    targetCombobox = setupCombobox({
       inputEl: $('#target-input'),
       dropdownEl: $('#target-dropdown'),
       clearBtnEl: $('#target-clear'),
+      ignoreOutsideSelector: '.target-type-pills',
       getItems: (q) => {
         const items = [];
         const wantEndings = state.targetFilter === 'all' || state.targetFilter === 'ending';

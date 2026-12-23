@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-Hant" data-theme="dark">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,9 +8,12 @@
   <meta name="description" content="《狐霖的後室 RPG》純靜態攻略資料庫，支援樓層路線規劃、結局路徑推薦、Hop 與 Cost 權重排序、危險度篩選與樓層結局圖鑑。" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
+
 <body>
   <div class="bg-grid" aria-hidden="true"></div>
 
@@ -34,11 +38,31 @@
           <span class="stat-chip" title="收錄結局數"><strong id="stat-endings">0</strong> 結局</span>
         </div>
         <button id="btn-refresh" class="icon-btn" type="button" title="重新載入最新資料" aria-label="重新載入最新資料">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+            <path d="M16 16h5v5" />
+          </svg>
         </button>
         <button id="btn-theme" class="icon-btn" type="button" title="切換深色／淺色主題" aria-label="切換深色／淺色主題">
-          <svg id="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-          <svg id="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <svg id="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2" />
+            <path d="M12 20v2" />
+            <path d="m4.93 4.93 1.41 1.41" />
+            <path d="m17.66 17.66 1.41 1.41" />
+            <path d="M2 12h2" />
+            <path d="M20 12h2" />
+            <path d="m6.34 17.66-1.41 1.41" />
+            <path d="m19.07 4.93-1.41 1.41" />
+          </svg>
+          <svg id="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden>
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
         </button>
       </div>
     </div>
@@ -46,21 +70,40 @@
     <!-- Primary Navigation Tabs -->
     <nav class="container nav-tabs" aria-label="主要功能頁籤">
       <button class="nav-tab active" data-tab="pathfinder" type="button">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="6" cy="19" r="3" />
+          <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" />
+          <circle cx="18" cy="5" r="3" />
+        </svg>
         <span>路徑與結局規劃</span>
       </button>
       <button class="nav-tab" data-tab="levels" type="button">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <rect width="7" height="7" x="3" y="3" rx="1" />
+          <rect width="7" height="7" x="14" y="3" rx="1" />
+          <rect width="7" height="7" x="14" y="14" rx="1" />
+          <rect width="7" height="7" x="3" y="14" rx="1" />
+        </svg>
         <span>樓層圖鑑</span>
         <span class="tab-count" id="tab-count-levels">0</span>
       </button>
       <button class="nav-tab" data-tab="endings" type="button">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></svg>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+          <line x1="4" x2="4" y1="22" y2="15" />
+        </svg>
         <span>結局一覽</span>
         <span class="tab-count" id="tab-count-endings">0</span>
       </button>
       <button class="nav-tab" data-tab="extras" id="nav-tab-extras" type="button" hidden>
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M2 12h20"/></svg>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2v20" />
+          <path d="M2 12h20" />
+        </svg>
         <span>事件／任務／裝備</span>
         <span class="tab-count" id="tab-count-extras">0</span>
       </button>
@@ -90,22 +133,17 @@
         <div class="endpoint-grid">
           <!-- Start Selector -->
           <div class="field-group drop-zone" data-drop-zone="start">
-            <label class="field-label" for="start-input">
-              <span class="label-dot start"></span>
-              出發樓層（起點）
-            </label>
+            <div class="label-row">
+              <label class="field-label" for="start-input">
+                <span class="label-dot start"></span>
+                出發樓層（起點）
+              </label>
+            </div>
             <div class="combobox" id="start-combobox">
-              <input
-                id="start-input"
-                class="combobox-input"
-                type="text"
-                placeholder="輸入關鍵字搜尋出發樓層（例：Lv0、大廳、樞紐）"
-                autocomplete="off"
-                spellcheck="false"
-                aria-expanded="false"
-                aria-controls="start-dropdown"
-              />
-              <button class="combobox-clear" id="start-clear" type="button" title="清除出發樓層" aria-label="清除出發樓層" hidden>&times;</button>
+              <input id="start-input" class="combobox-input" type="text" placeholder="輸入關鍵字搜尋出發樓層（例：Lv0、大廳、樞紐）"
+                autocomplete="off" spellcheck="false" aria-expanded="false" aria-controls="start-dropdown" />
+              <button class="combobox-clear" id="start-clear" type="button" title="清除出發樓層" aria-label="清除出發樓層"
+                hidden>&times;</button>
               <div class="combobox-dropdown" id="start-dropdown" role="listbox" hidden></div>
             </div>
             <div class="selected-pill-row" id="start-selected-meta"></div>
@@ -114,7 +152,13 @@
           <!-- Swap Button -->
           <div class="swap-col">
             <button id="btn-swap" class="swap-btn" type="button" title="對調出發樓層與最終目標（目標為樓層時可用）" aria-label="對調出發樓層與最終目標">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="m16 3 4 4-4 4" />
+                <path d="M20 7H4" />
+                <path d="m8 21-4-4 4-4" />
+                <path d="M4 17h16" />
+              </svg>
             </button>
           </div>
 
@@ -132,17 +176,10 @@
               </div>
             </div>
             <div class="combobox" id="target-combobox">
-              <input
-                id="target-input"
-                class="combobox-input"
-                type="text"
-                placeholder="選填：搜尋目標樓層／結局；留空則走完必經樓層即結束"
-                autocomplete="off"
-                spellcheck="false"
-                aria-expanded="false"
-                aria-controls="target-dropdown"
-              />
-              <button class="combobox-clear" id="target-clear" type="button" title="清除最終目標" aria-label="清除最終目標" hidden>&times;</button>
+              <input id="target-input" class="combobox-input" type="text" placeholder="選填：搜尋目標樓層／結局；留空則走完必經樓層即結束"
+                autocomplete="off" spellcheck="false" aria-expanded="false" aria-controls="target-dropdown" />
+              <button class="combobox-clear" id="target-clear" type="button" title="清除最終目標" aria-label="清除最終目標"
+                hidden>&times;</button>
               <div class="combobox-dropdown" id="target-dropdown" role="listbox" hidden></div>
             </div>
             <div class="selected-pill-row" id="target-selected-meta"></div>
@@ -158,20 +195,14 @@
                 <span class="label-dot ordered"></span>
                 依序必經（順序節點）
               </label>
-              <button id="btn-clear-ordered" class="clear-link-btn" type="button" disabled title="清除所有依序必經樓層">清除全部</button>
+              <button id="btn-clear-ordered" class="clear-link-btn" type="button" disabled
+                title="清除所有依序必經樓層">清除全部</button>
             </div>
             <span class="waypoint-hint">可拖曳調整順序，或拖拉至終點／任意必經</span>
             <div class="combobox" id="ordered-combobox">
-              <input
-                id="ordered-input"
-                class="combobox-input combobox-input-sm"
-                type="text"
-                placeholder="＋ 搜尋並加入依序必經樓層（例：Lv1、Lv4）"
-                autocomplete="off"
-                spellcheck="false"
-                aria-expanded="false"
-                aria-controls="ordered-dropdown"
-              />
+              <input id="ordered-input" class="combobox-input combobox-input-sm" type="text"
+                placeholder="＋ 搜尋並加入依序必經樓層（例：Lv1、Lv4）" autocomplete="off" spellcheck="false" aria-expanded="false"
+                aria-controls="ordered-dropdown" />
               <div class="combobox-dropdown" id="ordered-dropdown" role="listbox" hidden></div>
             </div>
             <div class="waypoint-chips" id="ordered-chips"></div>
@@ -184,20 +215,14 @@
                 <span class="label-dot unordered"></span>
                 任意必經（不限順序）
               </label>
-              <button id="btn-clear-unordered" class="clear-link-btn" type="button" disabled title="清除所有任意必經樓層">清除全部</button>
+              <button id="btn-clear-unordered" class="clear-link-btn" type="button" disabled
+                title="清除所有任意必經樓層">清除全部</button>
             </div>
             <span class="waypoint-hint">順序不限，可拖拉至終點／依序必經</span>
             <div class="combobox" id="unordered-combobox">
-              <input
-                id="unordered-input"
-                class="combobox-input combobox-input-sm"
-                type="text"
-                placeholder="＋ 搜尋並加入任意必經樓層（上限 8 個）"
-                autocomplete="off"
-                spellcheck="false"
-                aria-expanded="false"
-                aria-controls="unordered-dropdown"
-              />
+              <input id="unordered-input" class="combobox-input combobox-input-sm" type="text"
+                placeholder="＋ 搜尋並加入任意必經樓層（上限 8 個）" autocomplete="off" spellcheck="false" aria-expanded="false"
+                aria-controls="unordered-dropdown" />
               <div class="combobox-dropdown" id="unordered-dropdown" role="listbox" hidden></div>
             </div>
             <div class="waypoint-chips" id="unordered-chips"></div>
@@ -229,13 +254,20 @@
               </select>
             </label>
 
-            <button id="btn-toggle-settings" class="btn btn-ghost" type="button" aria-expanded="false" aria-controls="advanced-settings">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+            <button id="btn-toggle-settings" class="btn btn-ghost" type="button" aria-expanded="false"
+              aria-controls="advanced-settings">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path
+                  d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
               <span>成本權重與篩選</span>
             </button>
 
-            <button id="btn-clear-all" class="btn btn-ghost btn-danger-ghost" type="button" disabled title="清除最終目標、依序必經與任意必經（保留起點）">
-              清除終點與必經
+            <button id="btn-clear-all" class="btn btn-ghost btn-danger-ghost" type="button" disabled
+              title="清除最終目標、依序必經與任意必經（保留起點）">
+              清除全部
             </button>
 
             <button id="btn-search" class="btn btn-primary" type="button">
@@ -274,7 +306,8 @@
           <div class="settings-header">
             <div>
               <h3>Cost 成本權重設定</h3>
-              <p>每一步成本 ＝ <code>滿進度 MaxSteps</code>（無資料預設 9；「途中」折算 <code>(MaxSteps+1)/2</code>，「出口」與未標註採滿進度）＋ 目標樓層危險度加權 ＋ 檢定／結果懲罰</p>
+              <p>每一步成本 ＝ <code>滿進度 MaxSteps</code>（無資料預設 9；「途中」折算 <code>(MaxSteps+1)/2</code>，「出口」與未標註採滿進度）＋ 目標樓層危險度加權 ＋
+                檢定／結果懲罰</p>
             </div>
             <button id="btn-reset-weights" class="btn btn-sm btn-ghost" type="button">重設預設值</button>
           </div>
@@ -374,7 +407,10 @@
       <div class="card filter-card">
         <div class="dir-controls">
           <div class="search-input-wrap">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
             <input id="levels-search" type="text" placeholder="搜尋樓層名稱、備註、實體狀況…" autocomplete="off" />
           </div>
           <select id="levels-danger-filter" aria-label="依危險度篩選">
@@ -413,7 +449,10 @@
       <div class="card filter-card">
         <div class="dir-controls">
           <div class="search-input-wrap">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
             <input id="endings-search" type="text" placeholder="搜尋結局名稱、所屬樓層、選項、角色專屬…" autocomplete="off" />
           </div>
           <select id="endings-type-filter" aria-label="依結局種類篩選">
@@ -447,4 +486,5 @@
 
   <script src="app.js"></script>
 </body>
+
 </html>
