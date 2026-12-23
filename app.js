@@ -55,7 +55,8 @@
     { key: '其他', type: '其他' },
   ];
 
-  const K_LADDER = [20, 40, 60, 80, 100, 150, 200, 250, 300, 350, 400, 450, 500];
+  const MIN_K = 20;
+  const MAX_K = 500;
   const MAX_ORDERED = 10;
   const MAX_UNORDERED = 8;
 
@@ -64,7 +65,7 @@
     db: null,
     activeTab: 'pathfinder',
     mode: 'hop', // 'hop' | 'cost' | 'compare'
-    kStepIdx: 0,
+    currentK: MIN_K,
     pageSize: 20,
     pages: { hop: 1, cost: 1 },
     startLevel: null, // string (level name)
@@ -84,8 +85,21 @@
     toastTimer: null,
   };
 
+  function getKStep(pageSize = state.pageSize) {
+    return Math.max(1, Math.floor(Number(pageSize)) || 20);
+  }
+
+  function getInitialK(pageSize = state.pageSize) {
+    return Math.min(MAX_K, Math.max(MIN_K, getKStep(pageSize)));
+  }
+
+  function getNextK(curK, pageSize = state.pageSize) {
+    const step = getKStep(pageSize);
+    return Math.min(MAX_K, Math.floor(curK / step) * step + step);
+  }
+
   function getCurrentK() {
-    return K_LADDER[Math.min(state.kStepIdx, K_LADDER.length - 1)];
+    return state.currentK;
   }
 
   function hasValidSearchQuery() {
@@ -569,7 +583,7 @@
     orderedNames = [],
     unorderedNames = []
   ) {
-    const limitK = Math.max(1, Math.min(K_LADDER[K_LADDER.length - 1], Math.floor(Number(K)) || 20));
+    const limitK = Math.max(1, Math.min(MAX_K, Math.floor(Number(K)) || MIN_K));
     const hasTarget = Boolean(targetName);
     const cleanOrdered = orderedNames.filter((n) => db.levelsByName.has(n));
     const cleanUnordered = Array.from(new Set(unorderedNames.filter((n) => db.levelsByName.has(n))));
@@ -1030,7 +1044,7 @@
 
   function resetResultsToEmptyHero() {
     state.lastResults = null;
-    state.kStepIdx = 0;
+    state.currentK = getInitialK();
     state.pages = { hop: 1, cost: 1 };
     const container = $('#results-container');
     if (container) {
@@ -1626,19 +1640,27 @@
     `;
   }
 
-  function renderLoadMoreBarHtml(maxFoundCount) {
+  function renderLoadMoreBarHtml(maxFoundCount, allowExpand = true) {
     const curK = getCurrentK();
-    const hasNextStep = state.kStepIdx < K_LADDER.length - 1;
+    const hasNextStep = curK < MAX_K;
     const mayHaveMore = maxFoundCount >= curK;
 
     if (mayHaveMore && hasNextStep) {
-      const nextK = K_LADDER[state.kStepIdx + 1];
+      const nextK = getNextK(curK);
+      const step = getKStep();
+      if (!allowExpand) {
+        return `
+          <div class="load-more-bar">
+            <span class="load-more-status">目前已計算前 ${curK} 條 · 翻至最末頁可載入更多（每批 +${step} 條，上限 ${MAX_K} 條）</span>
+          </div>
+        `;
+      }
       return `
         <div class="load-more-bar">
           <button type="button" class="btn btn-primary load-more-btn js-load-more">
             載入更多路線（擴展至前 ${nextK} 條）
           </button>
-          <span class="load-more-status">目前已計算前 ${curK} 條 · 階梯：${K_LADDER.join(' → ')}</span>
+          <span class="load-more-status">目前已計算前 ${curK} 條 · 每批 +${step} 條（上限 ${MAX_K} 條）</span>
         </div>
       `;
     }
@@ -1699,6 +1721,15 @@
       }
 
       const maxFound = Math.max(hopPaths.length, costPaths.length);
+      const curK = getCurrentK();
+      const hopListHtml = renderPagedListHtml(hopPaths, endingObj, 'hop');
+      const costListHtml = renderPagedListHtml(costPaths, endingObj, 'cost');
+      const hopTotalPages = Math.max(1, Math.ceil(hopPaths.length / state.pageSize));
+      const costTotalPages = Math.max(1, Math.ceil(costPaths.length / state.pageSize));
+      const allowExpand =
+        (hopPaths.length >= curK && state.pages.hop >= hopTotalPages) ||
+        (costPaths.length >= curK && state.pages.cost >= costTotalPages);
+
       container.innerHTML = `
         <div class="results-summary">
           <h2>
@@ -1718,17 +1749,17 @@
               <span>依跳數排序（最少轉換優先）</span>
               <span class="badge badge-accent">共 ${hopPaths.length} 條</span>
             </div>
-            ${renderPagedListHtml(hopPaths, endingObj, 'hop')}
+            ${hopListHtml}
           </div>
           <div>
             <div class="compare-column-head">
               <span>依成本排序（權重最低優先）</span>
               <span class="badge badge-info">共 ${costPaths.length} 條</span>
             </div>
-            ${renderPagedListHtml(costPaths, endingObj, 'cost')}
+            ${costListHtml}
           </div>
         </div>
-        ${renderLoadMoreBarHtml(maxFound)}
+        ${renderLoadMoreBarHtml(maxFound, allowExpand)}
       `;
     } else {
       const paths = res[state.mode] || [];
@@ -1738,6 +1769,10 @@
       }
 
       const modeText = state.mode === 'hop' ? '依跳數（最少轉換優先）' : '依成本（權重最低優先）';
+      const listHtml = renderPagedListHtml(paths, endingObj, state.mode);
+      const totalPages = Math.max(1, Math.ceil(paths.length / state.pageSize));
+      const allowExpand = state.pages[state.mode] >= totalPages;
+
       container.innerHTML = `
         <div class="results-summary">
           <h2>
@@ -1752,8 +1787,8 @@
             <button type="button" class="btn btn-sm btn-ghost js-share-url">複製分享連結</button>
           </div>
         </div>
-        ${renderPagedListHtml(paths, endingObj, state.mode)}
-        ${renderLoadMoreBarHtml(paths.length)}
+        ${listHtml}
+        ${renderLoadMoreBarHtml(paths.length, allowExpand)}
       `;
     }
   }
@@ -1806,7 +1841,7 @@
     }
 
     if (!preserveLadder) {
-      state.kStepIdx = 0;
+      state.currentK = getInitialK();
       state.pages = { hop: 1, cost: 1 };
     }
 
@@ -3032,11 +3067,11 @@
         return;
       }
 
-      // Progressive Load-More button (30 -> 50 -> 70 -> 100 -> 150 -> 200 -> 300 -> 400 -> 500)
+      // Progressive Load-More button (dynamic multiple of pageSize, min batch 20, capped at 500)
       const loadMoreBtn = e.target.closest('.js-load-more');
-      if (loadMoreBtn && state.kStepIdx < K_LADDER.length - 1) {
+      if (loadMoreBtn && state.currentK < MAX_K) {
         const prevK = getCurrentK();
-        state.kStepIdx++;
+        state.currentK = getNextK(prevK);
         // If previous routes already filled at least one page, jump straight to the page where new routes begin
         const jumpIdx = prevK >= state.pageSize ? prevK : null;
         runPathSearch({ preserveLadder: true, jumpToIndex: jumpIdx });
