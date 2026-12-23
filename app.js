@@ -1188,16 +1188,20 @@
             ${path.hops > 0 && path.verifiedSteps === path.hops ? '<span class="badge badge-verified">✓ 全程已實測</span>' : ''}
           </div>
           <div class="path-card-actions">
+            <button type="button" class="btn btn-sm btn-ghost js-toggle-path" aria-expanded="false">
+              <span>展開詳情</span>
+              <svg class="expand-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
             <button type="button" class="btn btn-sm btn-ghost js-copy-path" data-list-id="${listId}" data-path-idx="${idx}">
               複製攻略
             </button>
           </div>
         </div>
-        <div class="route-strip">
+        <div class="route-strip js-toggle-path" role="button" tabindex="0" aria-expanded="false" title="點擊展開或收合詳細步驟">
           ${stripHtml}
           ${endingObj ? `<span class="strip-arrow">→</span>${renderEndingTypeBadgeHtml(endingObj.type, endingObj.name)}` : ''}
         </div>
-        <div class="timeline">
+        <div class="timeline" hidden>
           ${timelineHtml}
         </div>
       </article>
@@ -1937,8 +1941,41 @@
     $('#endings-type-filter').addEventListener('change', renderEndingsDirectory);
     $('#endings-verified-only').addEventListener('change', renderEndingsDirectory);
 
-    // Event delegation for dynamic elements (expand level nodes, alt edges, copy, quick set)
+    function togglePathCard(card) {
+      if (!card) return;
+      const timeline = card.querySelector('.timeline');
+      if (!timeline) return;
+      const opening = timeline.hidden;
+      timeline.hidden = !opening;
+      card.classList.toggle('open', opening);
+      const toggleBtn = card.querySelector('button.js-toggle-path');
+      if (toggleBtn) {
+        toggleBtn.setAttribute('aria-expanded', String(opening));
+        const label = toggleBtn.querySelector('span');
+        if (label) label.textContent = opening ? '收合詳情' : '展開詳情';
+      }
+      const strip = card.querySelector('.route-strip');
+      if (strip) strip.setAttribute('aria-expanded', String(opening));
+    }
+
+    // Event delegation for dynamic elements (expand path card, level nodes, alt edges, copy, quick set)
+    document.body.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const strip = e.target.closest('.route-strip.js-toggle-path');
+      if (strip) {
+        e.preventDefault();
+        togglePathCard(strip.closest('.path-card'));
+      }
+    });
+
     document.body.addEventListener('click', (e) => {
+      // Toggle entire path card timeline
+      const pathToggle = e.target.closest('.js-toggle-path');
+      if (pathToggle) {
+        togglePathCard(pathToggle.closest('.path-card'));
+        return;
+      }
+
       // Toggle level node accordion
       const nodeTrigger = e.target.closest('.level-node-trigger');
       if (nodeTrigger) {

@@ -1232,9 +1232,29 @@ code,
   flex-wrap: wrap;
   gap: 6px;
   padding: 11px 18px;
-  border-bottom: 1px solid var(--border-color);
   font-size: 0.8rem;
   color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.route-strip:hover {
+  background: var(--bg-card-hover);
+}
+
+.path-card.open .route-strip {
+  border-bottom: 1px solid var(--border-color);
+}
+
+.path-card.open .js-toggle-path .expand-caret {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+
+.path-card.open button.js-toggle-path {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .strip-node {
