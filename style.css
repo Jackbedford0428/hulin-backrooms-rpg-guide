@@ -1147,14 +1147,14 @@ code,
 .path-list {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 8px;
 }
 
-/* Path Card */
+/* Path Card (Compact 2-row summary by default; click to expand timeline) */
 .path-card {
   background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 14px;
+  border-radius: 10px;
   overflow: hidden;
   box-shadow: var(--shadow-sm);
   transition: border-color 0.15s ease;
@@ -1164,13 +1164,26 @@ code,
   border-color: var(--accent-border);
 }
 
+.path-card-summary {
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.path-card-summary:hover .route-strip {
+  background: var(--bg-card-hover);
+}
+
+.path-card.open .path-card-summary {
+  border-bottom: 1px solid var(--border-color);
+}
+
 .path-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 10px;
-  padding: 14px 18px;
+  gap: 6px;
+  padding: 6px 14px;
   background: var(--bg-subtle);
   border-bottom: 1px solid var(--border-color);
 }
@@ -1179,15 +1192,15 @@ code,
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 .rank-badge {
   font-family: "JetBrains Mono", monospace;
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 700;
-  padding: 3px 9px;
-  border-radius: 7px;
+  padding: 2px 8px;
+  border-radius: 6px;
   background: var(--bg-card);
   border: 1px solid var(--border-strong);
   color: var(--text-primary);
@@ -1202,19 +1215,19 @@ code,
 .metric-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   font-family: "JetBrains Mono", monospace;
-  font-size: 0.8rem;
+  font-size: 0.76rem;
   font-weight: 600;
-  padding: 3px 9px;
-  border-radius: 7px;
+  padding: 2px 8px;
+  border-radius: 6px;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
 }
 
 .metric-pill .metric-label {
   font-family: "Noto Sans TC", sans-serif;
-  font-size: 0.73rem;
+  font-size: 0.7rem;
   color: var(--text-muted);
   font-weight: 500;
 }
@@ -1222,7 +1235,32 @@ code,
 .path-card-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+}
+
+.path-card-actions .btn-sm {
+  padding: 3px 9px;
+  font-size: 0.74rem;
+}
+
+.path-toggle-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  transition: color 0.14s ease;
+}
+
+.path-card-summary:hover .path-toggle-hint,
+.path-card.open .path-toggle-hint {
+  color: var(--accent);
+}
+
+.path-card.open .path-toggle-hint .expand-caret {
+  transform: rotate(180deg);
+  color: var(--accent);
 }
 
 /* Breadcrumb Route Strip */
@@ -1230,39 +1268,19 @@ code,
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 11px 18px;
-  font-size: 0.8rem;
+  gap: 5px;
+  padding: 6px 14px;
+  font-size: 0.78rem;
   color: var(--text-secondary);
-  cursor: pointer;
   transition: background 0.14s ease;
-}
-
-.route-strip:hover {
-  background: var(--bg-card-hover);
-}
-
-.path-card.open .route-strip {
-  border-bottom: 1px solid var(--border-color);
-}
-
-.path-card.open .js-toggle-path .expand-caret {
-  transform: rotate(180deg);
-  color: var(--accent);
-}
-
-.path-card.open button.js-toggle-path {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
-  color: var(--accent);
 }
 
 .strip-node {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 8px;
-  border-radius: 6px;
+  padding: 1px 7px;
+  border-radius: 5px;
   background: var(--bg-subtle);
   color: var(--text-primary);
   font-weight: 600;

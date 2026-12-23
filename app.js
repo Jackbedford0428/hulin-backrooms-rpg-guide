@@ -60,7 +60,7 @@
     db: null,
     activeTab: 'pathfinder',
     mode: 'hop', // 'hop' | 'cost' | 'compare'
-    k: 5,
+    k: 10,
     startLevel: null, // string (level name)
     target: null, // { type: 'level', level: string } | { type: 'ending', endingId: string, level: string }
     targetFilter: 'all', // 'all' | 'level' | 'ending'
@@ -1177,29 +1177,31 @@
 
     return `
       <article class="path-card ${rank === 1 ? 'rank-1' : ''}" data-list-id="${listId}" data-path-idx="${idx}">
-        <div class="path-card-head">
-          <div class="path-card-title">
-            <span class="rank-badge">#${rank}${rank === 1 ? ' 推薦' : ''}</span>
-            <span class="metric-pill"><span class="metric-label">跳數</span> ${path.hops} Hop</span>
-            <span class="metric-pill"><span class="metric-label">成本</span> ${path.totalCost} Cost</span>
-            <span class="danger-tag ${maxDm.cls}">最高：${escapeHtml(maxDm.label)}</span>
-            ${path.hasCond ? '<span class="badge badge-info">含檢定</span>' : ''}
-            ${path.hasRandom ? '<span class="badge outcome-隨">含隨機</span>' : ''}
-            ${path.hops > 0 && path.verifiedSteps === path.hops ? '<span class="badge badge-verified">✓ 全程已實測</span>' : ''}
+        <div class="path-card-summary js-toggle-path" role="button" tabindex="0" aria-expanded="false" title="點擊展開或收合此路徑的詳細節點與步驟">
+          <div class="path-card-head">
+            <div class="path-card-title">
+              <span class="rank-badge">#${rank}${rank === 1 ? ' 推薦' : ''}</span>
+              <span class="metric-pill"><span class="metric-label">跳數</span> ${path.hops} Hop</span>
+              <span class="metric-pill"><span class="metric-label">成本</span> ${path.totalCost} Cost</span>
+              <span class="danger-tag ${maxDm.cls}">最高：${escapeHtml(maxDm.label)}</span>
+              ${path.hasCond ? '<span class="badge badge-info">含檢定</span>' : ''}
+              ${path.hasRandom ? '<span class="badge outcome-隨">含隨機</span>' : ''}
+              ${path.hops > 0 && path.verifiedSteps === path.hops ? '<span class="badge badge-verified">✓ 全程已實測</span>' : ''}
+            </div>
+            <div class="path-card-actions">
+              <span class="path-toggle-hint">
+                <span class="js-toggle-label">展開節點</span>
+                <svg class="expand-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+              <button type="button" class="btn btn-sm btn-ghost js-copy-path" data-list-id="${listId}" data-path-idx="${idx}">
+                複製攻略
+              </button>
+            </div>
           </div>
-          <div class="path-card-actions">
-            <button type="button" class="btn btn-sm btn-ghost js-toggle-path" aria-expanded="false">
-              <span>展開詳情</span>
-              <svg class="expand-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-            <button type="button" class="btn btn-sm btn-ghost js-copy-path" data-list-id="${listId}" data-path-idx="${idx}">
-              複製攻略
-            </button>
+          <div class="route-strip">
+            ${stripHtml}
+            ${endingObj ? `<span class="strip-arrow">→</span>${renderEndingTypeBadgeHtml(endingObj.type, endingObj.name)}` : ''}
           </div>
-        </div>
-        <div class="route-strip js-toggle-path" role="button" tabindex="0" aria-expanded="false" title="點擊展開或收合詳細步驟">
-          ${stripHtml}
-          ${endingObj ? `<span class="strip-arrow">→</span>${renderEndingTypeBadgeHtml(endingObj.type, endingObj.name)}` : ''}
         </div>
         <div class="timeline" hidden>
           ${timelineHtml}
@@ -1346,7 +1348,7 @@
             <span class="badge badge-accent">找到 ${paths.length} 條路徑</span>
           </h2>
           <div class="summary-meta">
-            <span>${modeText} · 點擊樓層節點可展開詳情與結局</span>
+            <span>${modeText} · 點擊任一條路徑可展開詳細節點與步驟</span>
             <button type="button" class="btn btn-sm btn-ghost js-share-url">複製分享連結</button>
           </div>
         </div>
@@ -1948,27 +1950,41 @@
       const opening = timeline.hidden;
       timeline.hidden = !opening;
       card.classList.toggle('open', opening);
-      const toggleBtn = card.querySelector('button.js-toggle-path');
-      if (toggleBtn) {
-        toggleBtn.setAttribute('aria-expanded', String(opening));
-        const label = toggleBtn.querySelector('span');
-        if (label) label.textContent = opening ? '收合詳情' : '展開詳情';
-      }
-      const strip = card.querySelector('.route-strip');
-      if (strip) strip.setAttribute('aria-expanded', String(opening));
+      const summary = card.querySelector('.path-card-summary');
+      if (summary) summary.setAttribute('aria-expanded', String(opening));
+      const label = card.querySelector('.js-toggle-label');
+      if (label) label.textContent = opening ? '收合節點' : '展開節點';
     }
 
     // Event delegation for dynamic elements (expand path card, level nodes, alt edges, copy, quick set)
     document.body.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
-      const strip = e.target.closest('.route-strip.js-toggle-path');
-      if (strip) {
+      if (e.target.closest('button')) return;
+      const summary = e.target.closest('.path-card-summary.js-toggle-path');
+      if (summary) {
         e.preventDefault();
-        togglePathCard(strip.closest('.path-card'));
+        togglePathCard(summary.closest('.path-card'));
       }
     });
 
     document.body.addEventListener('click', (e) => {
+      // Copy route walkthrough (handle before summary toggle so clicking copy doesn't expand/collapse)
+      const copyBtn = e.target.closest('.js-copy-path');
+      if (copyBtn && state.lastResults) {
+        e.stopPropagation();
+        const listId = copyBtn.dataset.listId;
+        const idx = Number(copyBtn.dataset.pathIdx);
+        const path = state.lastResults[listId]?.[idx];
+        if (path) {
+          const text = buildPlainTextWalkthrough(path, idx + 1, state.lastResults.endingObj);
+          navigator.clipboard
+            ?.writeText(text)
+            .then(() => showToast('已複製路線文字攻略至剪貼簿'))
+            .catch(() => showToast('無法存取剪貼簿，請手動選取複製'));
+        }
+        return;
+      }
+
       // Toggle entire path card timeline
       const pathToggle = e.target.closest('.js-toggle-path');
       if (pathToggle) {
@@ -2001,22 +2017,6 @@
           altBtn.textContent = opening
             ? '－ 收合其餘走法'
             : `＋ 展開同樓層轉換的其餘 ${list.children.length} 種走法`;
-        }
-        return;
-      }
-
-      // Copy route walkthrough
-      const copyBtn = e.target.closest('.js-copy-path');
-      if (copyBtn && state.lastResults) {
-        const listId = copyBtn.dataset.listId;
-        const idx = Number(copyBtn.dataset.pathIdx);
-        const path = state.lastResults[listId]?.[idx];
-        if (path) {
-          const text = buildPlainTextWalkthrough(path, idx + 1, state.lastResults.endingObj);
-          navigator.clipboard
-            ?.writeText(text)
-            .then(() => showToast('已複製路線文字攻略至剪貼簿'))
-            .catch(() => showToast('無法存取剪貼簿，請手動選取複製'));
         }
         return;
       }
