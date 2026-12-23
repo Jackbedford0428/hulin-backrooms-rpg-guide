@@ -958,13 +958,14 @@
       const lv = state.db.levelsByName.get(state.startLevel);
       const endCount = lv.endings.length;
       startMeta.innerHTML = `
+        <span class="endpoint-drag-pill start js-drag-item" draggable="true" data-drag-role="start" data-level="${escapeHtml(lv.name)}" title="可拖曳至終點／依序必經／任意必經"><span class="drag-grip" aria-hidden="true">⋮⋮</span>拖曳起點</span>
         ${renderDangerBadgeHtml(lv.danger)}
         <span class="badge badge-muted">滿進度 ${lv.maxSteps !== null ? lv.maxSteps : `預設 ${state.weights.defaultSteps}`}</span>
         ${lv.verified ? '<span class="badge badge-verified">✓ 已實測</span>' : ''}
         ${endCount > 0 ? `<span class="badge badge-accent">含 ${endCount} 個結局</span>` : ''}
       `;
     } else {
-      startMeta.innerHTML = '<span>請從清單選擇起點樓層</span>';
+      startMeta.innerHTML = '<span>請從清單選擇起點樓層（或從其他欄位拖曳過來）</span>';
     }
 
     if (state.target) {
@@ -972,7 +973,7 @@
         const lv = state.db.levelsByName.get(state.target.level);
         if (lv) {
           targetMeta.innerHTML = `
-            <span class="badge badge-info">目標樓層</span>
+            <span class="endpoint-drag-pill target js-drag-item" draggable="true" data-drag-role="target" data-level="${escapeHtml(lv.name)}" title="可拖曳至起點／依序必經／任意必經"><span class="drag-grip" aria-hidden="true">⋮⋮</span>拖曳終點</span>
             ${renderDangerBadgeHtml(lv.danger)}
             <span class="badge badge-muted">滿進度 ${lv.maxSteps !== null ? lv.maxSteps : `預設 ${state.weights.defaultSteps}`}</span>
             ${lv.endings.length > 0 ? `<span class="badge badge-accent">含 ${lv.endings.length} 個結局</span>` : ''}
@@ -982,7 +983,7 @@
         const end = state.db.endingsById.get(state.target.endingId);
         if (end) {
           targetMeta.innerHTML = `
-            <span class="badge badge-accent">目標結局</span>
+            <span class="endpoint-drag-pill target js-drag-item" draggable="true" data-drag-role="target" data-level="${escapeHtml(end.level)}" title="可拖曳所屬樓層至依序必經／任意必經"><span class="drag-grip" aria-hidden="true">⋮⋮</span>拖曳結局樓層</span>
             ${renderEndingTypeBadgeHtml(end.type)}
             <span class="badge badge-muted">位於 ${escapeHtml(end.level)}</span>
             ${end.character ? `<span class="badge badge-special">角色：${escapeHtml(end.character)}</span>` : ''}
@@ -990,7 +991,7 @@
         }
       }
     } else {
-      targetMeta.innerHTML = '<span>選填：可留空，改用下方「依序必經／任意必經」樓層</span>';
+      targetMeta.innerHTML = '<span>選填：可留空，或直接把下方必經標籤拖曳到此處設為終點</span>';
     }
 
     swapBtn.disabled = !(state.startLevel && state.target && state.target.type === 'level');
@@ -1006,12 +1007,12 @@
       ordEl.innerHTML = state.orderedWaypoints
         .map(
           (lvName, i) => `
-        <span class="waypoint-chip ordered" draggable="true" data-idx="${i}" title="可拖曳調整前後順序">
+        <span class="waypoint-chip ordered js-drag-item" draggable="true" data-drag-role="ordered" data-idx="${i}" data-level="${escapeHtml(lvName)}" title="可拖曳調整順序，或拖拉至終點／起點／任意必經">
           <span class="drag-grip" aria-hidden="true">⋮⋮</span>
           <span class="waypoint-order-num">${i + 1}</span>
           <span>${escapeHtml(lvName)}</span>
-          <button type="button" class="chip-act-btn js-ord-move" data-idx="${i}" data-dir="-1" title="往前移" ${i === 0 ? 'disabled' : ''}>←</button>
-          <button type="button" class="chip-act-btn js-ord-move" data-idx="${i}" data-dir="1" title="往後移" ${i === state.orderedWaypoints.length - 1 ? 'disabled' : ''}>→</button>
+          <button type="button" class="chip-act-btn js-ord-move" data-idx="${i}" data-dir="-1" title="往前移" ${i === 0 ? 'disabled' : ''}>⬅</button>
+          <button type="button" class="chip-act-btn js-ord-move" data-idx="${i}" data-dir="1" title="往後移" ${i === state.orderedWaypoints.length - 1 ? 'disabled' : ''}>⮕</button>
           <button type="button" class="chip-act-btn js-ord-del" data-idx="${i}" title="移除">&times;</button>
         </span>`
         )
@@ -1024,7 +1025,8 @@
       unordEl.innerHTML = state.unorderedWaypoints
         .map(
           (lvName, i) => `
-        <span class="waypoint-chip unordered">
+        <span class="waypoint-chip unordered js-drag-item" draggable="true" data-drag-role="unordered" data-idx="${i}" data-level="${escapeHtml(lvName)}" title="可拖曳至終點／起點／依序必經">
+          <span class="drag-grip" aria-hidden="true">⋮⋮</span>
           <span class="waypoint-star">★</span>
           <span>${escapeHtml(lvName)}</span>
           <button type="button" class="chip-act-btn js-unord-del" data-idx="${i}" title="移除">&times;</button>
@@ -2527,79 +2529,261 @@
       },
     });
 
-    // Drag-and-drop reordering for Ordered Waypoints (#ordered-chips)
-    const ordChipsEl = $('#ordered-chips');
-    let dragFromIdx = -1;
-    let dropTargetIdx = -1;
-    let dropBefore = true;
+    // Unified Cross-Zone Drag-and-Drop across Start / Target / Ordered / Unordered
+    const searchCard = $('.search-card');
+    let dragPayload = null; // { role: 'start'|'target'|'ordered'|'unordered', idx: number, level: string }
+    let ordDropIdx = -1;
+    let ordDropBefore = true;
 
-    const clearDragIndicators = () => {
-      ordChipsEl
-        .querySelectorAll('.drag-over-before, .drag-over-after, .dragging')
-        .forEach((el) => el.classList.remove('drag-over-before', 'drag-over-after', 'dragging'));
+    const clearAllDragStyles = () => {
+      searchCard
+        .querySelectorAll('.dragging, .drop-zone-over, .drag-over-before, .drag-over-after')
+        .forEach((el) =>
+          el.classList.remove('dragging', 'drop-zone-over', 'drag-over-before', 'drag-over-after')
+        );
     };
 
-    ordChipsEl.addEventListener('dragstart', (e) => {
-      const chip = e.target.closest('.waypoint-chip.ordered');
-      if (!chip || e.target.closest('button')) {
-        e.preventDefault();
+    searchCard.addEventListener('dragstart', (e) => {
+      const item = e.target.closest('.js-drag-item');
+      if (!item || e.target.closest('button')) {
+        if (e.target.closest('.waypoint-chip')) e.preventDefault();
         return;
       }
-      dragFromIdx = Number(chip.dataset.idx);
-      chip.classList.add('dragging');
+      const role = item.dataset.dragRole;
+      const level = item.dataset.level;
+      if (!role || !level) return;
+      dragPayload = {
+        role,
+        idx: item.dataset.idx !== undefined ? Number(item.dataset.idx) : -1,
+        level,
+      };
+      item.classList.add('dragging');
       e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', String(dragFromIdx));
+      e.dataTransfer.setData('text/plain', level);
     });
 
-    ordChipsEl.addEventListener('dragover', (e) => {
-      if (dragFromIdx < 0) return;
+    searchCard.addEventListener('dragover', (e) => {
+      if (!dragPayload) return;
+      const zoneEl = e.target.closest('[data-drop-zone]');
+      if (!zoneEl) return;
+
+      const toZone = zoneEl.dataset.dropZone;
+      // Ignore dropping back onto same non-ordered zone (start->start, target->target, unordered->unordered)
+      if (toZone === dragPayload.role && toZone !== 'ordered') return;
+
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
 
-      const chip = e.target.closest('.waypoint-chip.ordered');
-      ordChipsEl
-        .querySelectorAll('.drag-over-before, .drag-over-after')
-        .forEach((el) => el.classList.remove('drag-over-before', 'drag-over-after'));
+      searchCard
+        .querySelectorAll('.drop-zone-over, .drag-over-before, .drag-over-after')
+        .forEach((el) => el.classList.remove('drop-zone-over', 'drag-over-before', 'drag-over-after'));
 
-      if (chip) {
-        const idx = Number(chip.dataset.idx);
-        if (idx === dragFromIdx) {
-          dropTargetIdx = -1;
-          return;
+      if (toZone !== dragPayload.role) {
+        zoneEl.classList.add('drop-zone-over');
+      }
+
+      if (toZone === 'ordered') {
+        const chip = e.target.closest('.waypoint-chip.ordered');
+        if (chip) {
+          const idx = Number(chip.dataset.idx);
+          if (dragPayload.role === 'ordered' && idx === dragPayload.idx) {
+            ordDropIdx = -1;
+            return;
+          }
+          const rect = chip.getBoundingClientRect();
+          ordDropBefore = e.clientX < rect.left + rect.width / 2;
+          ordDropIdx = idx;
+          chip.classList.add(ordDropBefore ? 'drag-over-before' : 'drag-over-after');
+        } else {
+          ordDropIdx = state.orderedWaypoints.length;
+          ordDropBefore = true;
         }
-        const rect = chip.getBoundingClientRect();
-        dropBefore = e.clientX < rect.left + rect.width / 2;
-        dropTargetIdx = idx;
-        chip.classList.add(dropBefore ? 'drag-over-before' : 'drag-over-after');
       } else {
-        // Hovering trailing space: drop at the end
-        dropTargetIdx = state.orderedWaypoints.length - 1;
-        dropBefore = false;
+        ordDropIdx = -1;
       }
     });
 
-    ordChipsEl.addEventListener('drop', (e) => {
-      if (dragFromIdx < 0) return;
+    searchCard.addEventListener('drop', (e) => {
+      if (!dragPayload) return;
+      const zoneEl = e.target.closest('[data-drop-zone]');
+      if (!zoneEl) {
+        clearAllDragStyles();
+        dragPayload = null;
+        return;
+      }
       e.preventDefault();
-      if (dropTargetIdx >= 0 && dropTargetIdx < state.orderedWaypoints.length) {
-        let insertIdx = dropBefore ? dropTargetIdx : dropTargetIdx + 1;
-        const [moved] = state.orderedWaypoints.splice(dragFromIdx, 1);
-        if (dragFromIdx < insertIdx) insertIdx--;
-        state.orderedWaypoints.splice(insertIdx, 0, moved);
-        if (insertIdx !== dragFromIdx) {
-          renderWaypointChips();
-          if (hasValidSearchQuery()) runPathSearch();
+
+      const from = dragPayload;
+      const toZone = zoneEl.dataset.dropZone;
+      let changed = false;
+
+      if (toZone === 'ordered') {
+        let insertIdx =
+          ordDropIdx >= 0 && ordDropIdx < state.orderedWaypoints.length
+            ? ordDropBefore
+              ? ordDropIdx
+              : ordDropIdx + 1
+            : state.orderedWaypoints.length;
+
+        if (from.role === 'ordered') {
+          const [moved] = state.orderedWaypoints.splice(from.idx, 1);
+          if (from.idx < insertIdx) insertIdx--;
+          state.orderedWaypoints.splice(insertIdx, 0, moved);
+          changed = insertIdx !== from.idx;
+        } else if (from.role === 'unordered') {
+          if (state.orderedWaypoints.length >= MAX_ORDERED) {
+            showToast(`依序必經樓層最多可設定 ${MAX_ORDERED} 個`);
+          } else {
+            state.unorderedWaypoints.splice(from.idx, 1);
+            state.orderedWaypoints.splice(insertIdx, 0, from.level);
+            showToast(`已移至依序必經：${from.level}`);
+            changed = true;
+          }
+        } else if (from.role === 'target') {
+          if (from.level === state.startLevel) {
+            showToast(`「${from.level}」已是出發樓層，不可移入依序必經`);
+          } else if (state.orderedWaypoints.length >= MAX_ORDERED) {
+            showToast(`依序必經樓層最多可設定 ${MAX_ORDERED} 個`);
+          } else {
+            setTargetLevel(null, true);
+            state.orderedWaypoints.splice(insertIdx, 0, from.level);
+            showToast(`已從最終目標移至依序必經：${from.level}`);
+            changed = true;
+          }
+        } else if (from.role === 'start') {
+          const targetChip = e.target.closest('.waypoint-chip.ordered');
+          if (targetChip) {
+            const swapIdx = Number(targetChip.dataset.idx);
+            const swappedLv = state.orderedWaypoints[swapIdx];
+            state.orderedWaypoints[swapIdx] = from.level;
+            setStartLevel(swappedLv, true);
+            showToast(`已對調起點與依序必經：${swappedLv} ⇄ ${from.level}`);
+            changed = true;
+          } else if (state.orderedWaypoints.length >= MAX_ORDERED) {
+            showToast(`依序必經樓層最多可設定 ${MAX_ORDERED} 個`);
+          } else {
+            setStartLevel(null, true);
+            state.orderedWaypoints.splice(insertIdx, 0, from.level);
+            showToast(`已移至依序必經：${from.level}（請重新選擇出發樓層）`);
+            changed = true;
+          }
+        }
+      } else if (toZone === 'unordered') {
+        if (from.role === 'ordered') {
+          if (state.unorderedWaypoints.length >= MAX_UNORDERED) {
+            showToast(`任意必經樓層最多可設定 ${MAX_UNORDERED} 個`);
+          } else {
+            state.orderedWaypoints.splice(from.idx, 1);
+            state.unorderedWaypoints.push(from.level);
+            showToast(`已移至任意必經：${from.level}`);
+            changed = true;
+          }
+        } else if (from.role === 'target') {
+          if (from.level === state.startLevel) {
+            showToast(`「${from.level}」已是出發樓層，不可移入任意必經`);
+          } else if (state.unorderedWaypoints.length >= MAX_UNORDERED) {
+            showToast(`任意必經樓層最多可設定 ${MAX_UNORDERED} 個`);
+          } else {
+            setTargetLevel(null, true);
+            state.unorderedWaypoints.push(from.level);
+            showToast(`已從最終目標移至任意必經：${from.level}`);
+            changed = true;
+          }
+        } else if (from.role === 'start') {
+          const targetChip = e.target.closest('.waypoint-chip.unordered');
+          if (targetChip) {
+            const swapIdx = Number(targetChip.dataset.idx);
+            const swappedLv = state.unorderedWaypoints[swapIdx];
+            state.unorderedWaypoints[swapIdx] = from.level;
+            setStartLevel(swappedLv, true);
+            showToast(`已對調起點與任意必經：${swappedLv} ⇄ ${from.level}`);
+            changed = true;
+          } else if (state.unorderedWaypoints.length >= MAX_UNORDERED) {
+            showToast(`任意必經樓層最多可設定 ${MAX_UNORDERED} 個`);
+          } else {
+            setStartLevel(null, true);
+            state.unorderedWaypoints.push(from.level);
+            showToast(`已移至任意必經：${from.level}（請重新選擇出發樓層）`);
+            changed = true;
+          }
+        }
+      } else if (toZone === 'target') {
+        const oldTargetLv = state.target && state.target.type === 'level' ? state.target.level : null;
+        if (from.role === 'ordered') {
+          state.orderedWaypoints.splice(from.idx, 1);
+          if (oldTargetLv && oldTargetLv !== state.startLevel) {
+            state.orderedWaypoints.splice(from.idx, 0, oldTargetLv);
+            showToast(`已將「${from.level}」設為終點，原終點「${oldTargetLv}」換回依序必經`);
+          } else {
+            showToast(`已將「${from.level}」設為最終目標`);
+          }
+          setTargetLevel(from.level, true);
+          changed = true;
+        } else if (from.role === 'unordered') {
+          state.unorderedWaypoints.splice(from.idx, 1);
+          if (oldTargetLv && oldTargetLv !== state.startLevel) {
+            state.unorderedWaypoints.splice(from.idx, 0, oldTargetLv);
+            showToast(`已將「${from.level}」設為終點，原終點「${oldTargetLv}」換回任意必經`);
+          } else {
+            showToast(`已將「${from.level}」設為最終目標`);
+          }
+          setTargetLevel(from.level, true);
+          changed = true;
+        } else if (from.role === 'start') {
+          if (oldTargetLv) {
+            state.target = null;
+            setStartLevel(oldTargetLv, true);
+            setTargetLevel(from.level, true);
+            showToast(`已對調起點與終點：${oldTargetLv} ⇄ ${from.level}`);
+          } else {
+            setStartLevel(null, true);
+            setTargetLevel(from.level, true);
+            showToast(`已移至最終目標：${from.level}（請重新選擇出發樓層）`);
+          }
+          changed = true;
+        }
+      } else if (toZone === 'start') {
+        const oldStart = state.startLevel;
+        if (from.role === 'ordered') {
+          state.orderedWaypoints.splice(from.idx, 1);
+          if (oldStart) state.orderedWaypoints.splice(from.idx, 0, oldStart);
+          setStartLevel(from.level, true);
+          showToast(oldStart ? `已對調起點與依序必經：${from.level} ⇄ ${oldStart}` : `已設為起點：${from.level}`);
+          changed = true;
+        } else if (from.role === 'unordered') {
+          state.unorderedWaypoints.splice(from.idx, 1);
+          if (oldStart) state.unorderedWaypoints.splice(from.idx, 0, oldStart);
+          setStartLevel(from.level, true);
+          showToast(oldStart ? `已對調起點與任意必經：${from.level} ⇄ ${oldStart}` : `已設為起點：${from.level}`);
+          changed = true;
+        } else if (from.role === 'target') {
+          if (from.level === oldStart) {
+            showToast(`「${from.level}」已是出發樓層`);
+          } else {
+            setTargetLevel(null, true);
+            setStartLevel(from.level, true);
+            if (oldStart) setTargetLevel(oldStart, true);
+            showToast(oldStart ? `已對調起點與終點：${from.level} ⇄ ${oldStart}` : `已設為起點：${from.level}`);
+            changed = true;
+          }
         }
       }
-      clearDragIndicators();
-      dragFromIdx = -1;
-      dropTargetIdx = -1;
+
+      if (changed) {
+        renderWaypointChips();
+        updateEndpointPills();
+        if (hasValidSearchQuery()) runPathSearch();
+      }
+
+      clearAllDragStyles();
+      dragPayload = null;
+      ordDropIdx = -1;
     });
 
-    ordChipsEl.addEventListener('dragend', () => {
-      clearDragIndicators();
-      dragFromIdx = -1;
-      dropTargetIdx = -1;
+    searchCard.addEventListener('dragend', () => {
+      clearAllDragStyles();
+      dragPayload = null;
+      ordDropIdx = -1;
     });
 
     // Directory Filters

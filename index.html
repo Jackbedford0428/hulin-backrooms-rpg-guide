@@ -89,7 +89,7 @@
       <div class="card search-card">
         <div class="endpoint-grid">
           <!-- Start Selector -->
-          <div class="field-group">
+          <div class="field-group drop-zone" data-drop-zone="start">
             <label class="field-label" for="start-input">
               <span class="label-dot start"></span>
               出發樓層（起點）
@@ -119,7 +119,7 @@
           </div>
 
           <!-- Target Selector -->
-          <div class="field-group">
+          <div class="field-group drop-zone" data-drop-zone="target">
             <div class="label-row">
               <label class="field-label" for="target-input">
                 <span class="label-dot target"></span>
@@ -152,13 +152,13 @@
         <!-- Waypoints Section: Ordered & Unordered Must-Visit -->
         <div class="waypoints-grid">
           <!-- Ordered Waypoints -->
-          <div class="waypoint-box">
+          <div class="waypoint-box drop-zone" data-drop-zone="ordered">
             <div class="label-row">
               <label class="field-label" for="ordered-input">
                 <span class="label-dot ordered"></span>
                 依序必經（順序節點）
               </label>
-              <span class="waypoint-hint">照順序依序經過，可拖曳標籤調整前後順序</span>
+              <span class="waypoint-hint">可拖曳調整順序，或拖拉至終點／任意必經</span>
             </div>
             <div class="combobox" id="ordered-combobox">
               <input
@@ -177,13 +177,13 @@
           </div>
 
           <!-- Unordered Waypoints -->
-          <div class="waypoint-box">
+          <div class="waypoint-box drop-zone" data-drop-zone="unordered">
             <div class="label-row">
               <label class="field-label" for="unordered-input">
                 <span class="label-dot unordered"></span>
                 任意必經（不限順序）
               </label>
-              <span class="waypoint-hint">沿途須路過；若無終點則任選最後一點作結</span>
+              <span class="waypoint-hint">順序不限，可拖拉至終點／依序必經</span>
             </div>
             <div class="combobox" id="unordered-combobox">
               <input

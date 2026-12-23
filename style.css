@@ -671,20 +671,32 @@ code,
   color: var(--text-primary);
 }
 
-.waypoint-chip.ordered {
-  border-color: color-mix(in srgb, var(--info) 45%, transparent);
-  background: var(--info-soft);
+.waypoint-chip.ordered,
+.waypoint-chip.unordered {
   cursor: grab;
   user-select: none;
   position: relative;
   transition: transform 0.12s ease, opacity 0.12s ease, box-shadow 0.12s ease;
 }
 
-.waypoint-chip.ordered:active {
+.waypoint-chip.ordered {
+  border-color: color-mix(in srgb, var(--info) 45%, transparent);
+  background: var(--info-soft);
+}
+
+.waypoint-chip.unordered {
+  border-color: rgba(192, 132, 252, 0.45);
+  background: rgba(192, 132, 252, 0.14);
+}
+
+.waypoint-chip.ordered:active,
+.waypoint-chip.unordered:active,
+.endpoint-drag-pill:active {
   cursor: grabbing;
 }
 
-.waypoint-chip.ordered.dragging {
+.waypoint-chip.dragging,
+.endpoint-drag-pill.dragging {
   opacity: 0.42;
   transform: scale(0.96);
 }
@@ -697,17 +709,48 @@ code,
   box-shadow: 3px 0 0 0 var(--accent);
 }
 
+.endpoint-drag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: grab;
+  user-select: none;
+  transition: opacity 0.12s ease, transform 0.12s ease, border-color 0.14s ease;
+}
+
+.endpoint-drag-pill.start {
+  color: var(--verified);
+  background: var(--verified-soft);
+  border: 1px dashed color-mix(in srgb, var(--verified) 50%, transparent);
+}
+
+.endpoint-drag-pill.target {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px dashed var(--accent-border);
+}
+
+.drop-zone {
+  border-radius: 10px;
+  transition: outline-color 0.14s ease, background-color 0.14s ease;
+}
+
+.drop-zone.drop-zone-over {
+  outline: 2px dashed var(--accent);
+  outline-offset: 4px;
+  background-color: var(--accent-soft);
+}
+
 .drag-grip {
   color: var(--text-muted);
   font-size: 0.78rem;
   letter-spacing: -2px;
   margin-right: 1px;
   line-height: 1;
-}
-
-.waypoint-chip.unordered {
-  border-color: rgba(192, 132, 252, 0.45);
-  background: rgba(192, 132, 252, 0.14);
 }
 
 .waypoint-order-num {
