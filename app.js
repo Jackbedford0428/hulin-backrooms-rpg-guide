@@ -1035,25 +1035,27 @@
   function addOrderedWaypoint(levelName) {
     if (state.orderedWaypoints.length >= MAX_ORDERED) {
       showToast(`依序必經樓層最多可設定 ${MAX_ORDERED} 個`);
-      return;
+      return false;
     }
     state.orderedWaypoints.push(levelName);
     renderWaypointChips();
     if (hasValidSearchQuery()) runPathSearch();
+    return true;
   }
 
   function addUnorderedWaypoint(levelName) {
     if (state.unorderedWaypoints.includes(levelName)) {
       showToast(`「${levelName}」已在任意必經清單中`);
-      return;
+      return false;
     }
     if (state.unorderedWaypoints.length >= MAX_UNORDERED) {
       showToast(`任意必經樓層最多可設定 ${MAX_UNORDERED} 個`);
-      return;
+      return false;
     }
     state.unorderedWaypoints.push(levelName);
     renderWaypointChips();
     if (hasValidSearchQuery()) runPathSearch();
+    return true;
   }
 
   function setStartLevel(levelName) {
@@ -1828,7 +1830,8 @@
             <span class="badge badge-muted">入口 ${inCount} · 出口 ${outCount}</span>
             <div class="step-badges">
               <button type="button" class="btn btn-sm btn-ghost js-set-start" data-level="${escapeHtml(lv.name)}">從此出發</button>
-              <button type="button" class="btn btn-sm btn-ghost js-add-unordered" data-level="${escapeHtml(lv.name)}">＋必經</button>
+              <button type="button" class="btn btn-sm btn-ghost js-add-ordered" data-level="${escapeHtml(lv.name)}">＋依序必經</button>
+              <button type="button" class="btn btn-sm btn-ghost js-add-unordered" data-level="${escapeHtml(lv.name)}">＋任意必經</button>
               <button type="button" class="btn btn-sm btn-primary js-set-target" data-level="${escapeHtml(lv.name)}">導航至此</button>
             </div>
           </div>
@@ -2585,18 +2588,18 @@
       const addOrdBtn = e.target.closest('.js-add-ordered');
       if (addOrdBtn) {
         const lvName = addOrdBtn.dataset.level;
-        addOrderedWaypoint(lvName);
-        switchTab('pathfinder');
-        showToast(`已加入依序必經：${lvName}`);
+        if (addOrderedWaypoint(lvName)) {
+          showToast(`已加入依序必經（第 ${state.orderedWaypoints.length} 站）：${lvName}`);
+        }
         return;
       }
 
       const addUnordBtn = e.target.closest('.js-add-unordered');
       if (addUnordBtn) {
         const lvName = addUnordBtn.dataset.level;
-        addUnorderedWaypoint(lvName);
-        switchTab('pathfinder');
-        showToast(`已加入任意必經：${lvName}`);
+        if (addUnorderedWaypoint(lvName)) {
+          showToast(`已加入任意必經（共 ${state.unorderedWaypoints.length} 個）：${lvName}`);
+        }
         return;
       }
 
