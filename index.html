@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>《狐霖的後室 RPG》攻略資料庫｜路線與結局查詢</title>
+  <meta name="description" content="《狐霖的後室 RPG》純靜態攻略資料庫，支援樓層路線規劃、結局路徑推薦、Hop 與 Cost 權重排序、危險度篩選與樓層結局圖鑑。" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <!-- Top Header -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">LV.0</div>
+        <div class="brand-text">
+          <h1 class="brand-title">《狐霖的後室 RPG》路線攻略庫</h1>
+          <p class="brand-subtitle">
+            <span id="status-dot" class="status-dot loading" aria-hidden="true"></span>
+            <span id="api-status-text">正在連線至後室資料庫…</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="stats-strip" id="header-stats" hidden>
+          <span class="stat-chip" title="收錄樓層數"><strong id="stat-levels">0</strong> 樓層</span>
+          <span class="stat-chip" title="收錄轉換路徑數"><strong id="stat-edges">0</strong> 路徑</span>
+          <span class="stat-chip" title="收錄結局數"><strong id="stat-endings">0</strong> 結局</span>
+        </div>
+        <button id="btn-refresh" class="icon-btn" type="button" title="重新載入最新資料" aria-label="重新載入最新資料">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+        </button>
+        <button id="btn-theme" class="icon-btn" type="button" title="切換深色／淺色主題" aria-label="切換深色／淺色主題">
+          <svg id="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <svg id="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Primary Navigation Tabs -->
+    <nav class="container nav-tabs" aria-label="主要功能頁籤">
+      <button class="nav-tab active" data-tab="pathfinder" type="button">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+        <span>路徑與結局規劃</span>
+      </button>
+      <button class="nav-tab" data-tab="levels" type="button">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+        <span>樓層圖鑑</span>
+        <span class="tab-count" id="tab-count-levels">0</span>
+      </button>
+      <button class="nav-tab" data-tab="endings" type="button">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></svg>
+        <span>結局一覽</span>
+        <span class="tab-count" id="tab-count-endings">0</span>
+      </button>
+      <button class="nav-tab" data-tab="extras" id="nav-tab-extras" type="button" hidden>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M2 12h20"/></svg>
+        <span>事件／任務／裝備</span>
+        <span class="tab-count" id="tab-count-extras">0</span>
+      </button>
+    </nav>
+  </header>
+
+  <main class="container main-content">
+    <!-- Loading State -->
+    <section id="loading-panel" class="state-panel" role="status" aria-live="polite">
+      <div class="loader-ring" aria-hidden="true"></div>
+      <h2>正在從後室檔案庫讀取資料…</h2>
+      <p>正在同步樓層、路徑分支與結局記錄，請稍候數秒。</p>
+    </section>
+
+    <!-- Error State -->
+    <section id="error-panel" class="state-panel error-panel" hidden role="alert">
+      <div class="error-icon" aria-hidden="true">!</div>
+      <h2>無法載入攻略資料庫</h2>
+      <p id="error-message">連線逾時或 Google Apps Script API 暫時無法回應。</p>
+      <button id="btn-retry" class="btn btn-primary" type="button">重新連線</button>
+    </section>
+
+    <!-- TAB 1: PATHFINDER -->
+    <section id="view-pathfinder" class="tab-view" hidden>
+      <!-- Search & Options Card -->
+      <div class="card search-card">
+        <div class="endpoint-grid">
+          <!-- Start Selector -->
+          <div class="field-group">
+            <label class="field-label" for="start-input">
+              <span class="label-dot start"></span>
+              起點樓層
+            </label>
+            <div class="combobox" id="start-combobox">
+              <input
+                id="start-input"
+                class="combobox-input"
+                type="text"
+                placeholder="輸入關鍵字搜尋起點樓層（例：Lv0、大廳、樞紐）"
+                autocomplete="off"
+                spellcheck="false"
+                aria-expanded="false"
+                aria-controls="start-dropdown"
+              />
+              <button class="combobox-clear" id="start-clear" type="button" title="清除起點" aria-label="清除起點" hidden>&times;</button>
+              <div class="combobox-dropdown" id="start-dropdown" role="listbox" hidden></div>
+            </div>
+            <div class="selected-pill-row" id="start-selected-meta"></div>
+          </div>
+
+          <!-- Swap Button -->
+          <div class="swap-col">
+            <button id="btn-swap" class="swap-btn" type="button" title="對調起點與終點（目標為樓層時可用）" aria-label="對調起點與終點">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
+            </button>
+          </div>
+
+          <!-- Target Selector -->
+          <div class="field-group">
+            <div class="label-row">
+              <label class="field-label" for="target-input">
+                <span class="label-dot target"></span>
+                目標終點
+              </label>
+              <div class="target-type-pills" role="radiogroup" aria-label="終點類型篩選">
+                <button class="mini-pill active" data-target-filter="all" type="button">全部</button>
+                <button class="mini-pill" data-target-filter="level" type="button">樓層</button>
+                <button class="mini-pill" data-target-filter="ending" type="button">結局</button>
+              </div>
+            </div>
+            <div class="combobox" id="target-combobox">
+              <input
+                id="target-input"
+                class="combobox-input"
+                type="text"
+                placeholder="搜尋目標樓層或特定結局（例：安頓、Lv11、紅十字）"
+                autocomplete="off"
+                spellcheck="false"
+                aria-expanded="false"
+                aria-controls="target-dropdown"
+              />
+              <button class="combobox-clear" id="target-clear" type="button" title="清除終點" aria-label="清除終點" hidden>&times;</button>
+              <div class="combobox-dropdown" id="target-dropdown" role="listbox" hidden></div>
+            </div>
+            <div class="selected-pill-row" id="target-selected-meta"></div>
+          </div>
+        </div>
+
+        <!-- Mode & Controls Bar -->
+        <div class="controls-bar">
+          <div class="segmented-control" role="tablist" aria-label="路徑排序模式">
+            <button class="seg-btn active" data-mode="hop" type="button" role="tab" aria-selected="true">
+              依跳數（最少轉換）
+            </button>
+            <button class="seg-btn" data-mode="cost" type="button" role="tab" aria-selected="false">
+              依成本（權重最低）
+            </button>
+            <button class="seg-btn" data-mode="compare" type="button" role="tab" aria-selected="false">
+              並排對照
+            </button>
+          </div>
+
+          <div class="controls-right">
+            <label class="inline-select" title="最多推薦幾條不重複簡單路徑">
+              <span>推薦條數</span>
+              <select id="select-k">
+                <option value="3">前 3 條</option>
+                <option value="5" selected>前 5 條</option>
+                <option value="8">前 8 條</option>
+                <option value="10">前 10 條</option>
+              </select>
+            </label>
+
+            <button id="btn-toggle-settings" class="btn btn-ghost" type="button" aria-expanded="false" aria-controls="advanced-settings">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+              <span>成本權重與篩選</span>
+            </button>
+
+            <button id="btn-search" class="btn btn-primary" type="button">
+              搜尋路徑
+            </button>
+          </div>
+        </div>
+
+        <!-- Quick Filter Strip (Always visible for core rules) -->
+        <div class="quick-filters">
+          <label class="toggle-chip">
+            <input type="checkbox" id="chk-exclude-hell" checked />
+            <span>屏蔽「純陰間」樓層</span>
+            <span class="chip-hint" id="hell-count-hint"></span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="chk-exclude-extreme" />
+            <span>避開「極度危險」</span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="chk-exclude-random" />
+            <span>排除「隨機」結果</span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="chk-verified-only" />
+            <span>僅限「已實測」路徑</span>
+          </label>
+        </div>
+
+        <!-- Expandable Cost Weight Settings -->
+        <div id="advanced-settings" class="advanced-settings" hidden>
+          <div class="settings-header">
+            <div>
+              <h3>Cost 成本權重設定</h3>
+              <p>每一步成本 ＝ <code>滿進度 MaxSteps</code>（無資料預設 9；「途中」折算 <code>(MaxSteps+1)/2</code>，「出口」與未標註採滿進度）＋ 目標樓層危險度加權 ＋ 檢定／結果懲罰</p>
+            </div>
+            <button id="btn-reset-weights" class="btn btn-sm btn-ghost" type="button">重設預設值</button>
+          </div>
+
+          <div class="settings-grid">
+            <div class="setting-box">
+              <h4>基礎與檢定權重</h4>
+              <div class="setting-row">
+                <label for="w-default-steps">無 MaxSteps 預設值</label>
+                <input id="w-default-steps" type="number" min="0" max="100" step="1" value="9" />
+              </div>
+              <div class="setting-row">
+                <label class="inline-check">
+                  <input id="w-use-stage" type="checkbox" checked />
+                  <span>「途中」依 <code>(MaxSteps+1)/2</code> 折算</span>
+                </label>
+              </div>
+              <div class="setting-row">
+                <label class="inline-check">
+                  <input id="w-use-condition" type="checkbox" checked />
+                  <span>啟用檢定／條件懲罰</span>
+                </label>
+                <input id="w-condition-penalty" type="number" min="0" max="100" step="1" value="6" />
+              </div>
+              <div class="setting-row">
+                <label class="inline-check">
+                  <input id="w-use-random" type="checkbox" checked />
+                  <span>啟用「隨機」分支懲罰</span>
+                </label>
+                <input id="w-random-penalty" type="number" min="0" max="100" step="1" value="5" />
+              </div>
+              <div class="setting-row">
+                <label class="inline-check">
+                  <input id="w-use-fail" type="checkbox" checked />
+                  <span>啟用「成功／失敗」分支懲罰</span>
+                </label>
+                <input id="w-fail-penalty" type="number" min="0" max="100" step="1" value="3" />
+              </div>
+            </div>
+
+            <div class="setting-box">
+              <div class="setting-box-head">
+                <h4>目標樓層危險度加權</h4>
+                <label class="inline-check">
+                  <input id="w-use-danger" type="checkbox" checked />
+                  <span>啟用</span>
+                </label>
+              </div>
+              <div class="danger-weights-grid">
+                <div class="setting-row compact">
+                  <label for="w-danger-安全"><span class="danger-tag danger-safe">安全</span></label>
+                  <input id="w-danger-安全" type="number" min="0" max="100" value="0" />
+                </div>
+                <div class="setting-row compact">
+                  <label for="w-danger-偏安全"><span class="danger-tag danger-mostly-safe">偏安全</span></label>
+                  <input id="w-danger-偏安全" type="number" min="0" max="100" value="1" />
+                </div>
+                <div class="setting-row compact">
+                  <label for="w-danger-普通"><span class="danger-tag danger-normal">普通／未知</span></label>
+                  <input id="w-danger-普通" type="number" min="0" max="100" value="2" />
+                </div>
+                <div class="setting-row compact">
+                  <label for="w-danger-偏危險"><span class="danger-tag danger-caution">偏危險</span></label>
+                  <input id="w-danger-偏危險" type="number" min="0" max="100" value="4" />
+                </div>
+                <div class="setting-row compact">
+                  <label for="w-danger-危險"><span class="danger-tag danger-danger">危險</span></label>
+                  <input id="w-danger-危險" type="number" min="0" max="100" value="8" />
+                </div>
+                <div class="setting-row compact">
+                  <label for="w-danger-極度危險"><span class="danger-tag danger-extreme">極度危險</span></label>
+                  <input id="w-danger-極度危險" type="number" min="0" max="100" value="16" />
+                </div>
+                <div class="setting-row compact">
+                  <label for="w-danger-純陰間"><span class="danger-tag danger-hell">純陰間</span></label>
+                  <input id="w-danger-純陰間" type="number" min="0" max="200" value="50" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Results Area -->
+      <div id="results-container" class="results-container">
+        <div class="empty-hero">
+          <div class="empty-hero-icon" aria-hidden="true">⌘</div>
+          <h3>選擇起點與目標以計算最佳後室路線</h3>
+          <p>支援查詢至任意樓層或特定結局。點擊路徑中的任意樓層節點可展開該層詳情與收錄結局。</p>
+          <div class="quick-examples" id="quick-examples"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: LEVELS DIRECTORY -->
+    <section id="view-levels" class="tab-view" hidden>
+      <div class="card filter-card">
+        <div class="dir-controls">
+          <div class="search-input-wrap">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="levels-search" type="text" placeholder="搜尋樓層名稱、備註、實體狀況…" autocomplete="off" />
+          </div>
+          <select id="levels-danger-filter" aria-label="依危險度篩選">
+            <option value="">所有危險度</option>
+            <option value="安全">安全</option>
+            <option value="偏安全">偏安全</option>
+            <option value="普通">普通</option>
+            <option value="偏危險">偏危險</option>
+            <option value="危險">危險</option>
+            <option value="極度危險">極度危險</option>
+            <option value="純陰間">純陰間</option>
+            <option value="__unknown__">未標註</option>
+          </select>
+          <select id="levels-category-filter" aria-label="依分類篩選">
+            <option value="">所有分類</option>
+            <option value="一般">一般</option>
+            <option value="特殊">特殊</option>
+            <option value="活動">活動</option>
+          </select>
+          <label class="toggle-chip">
+            <input type="checkbox" id="levels-has-ending" />
+            <span>僅看有結局</span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="levels-verified-only" />
+            <span>僅看已實測</span>
+          </label>
+        </div>
+        <div class="dir-meta" id="levels-dir-meta"></div>
+      </div>
+      <div id="levels-list" class="directory-grid"></div>
+    </section>
+
+    <!-- TAB 3: ENDINGS DIRECTORY -->
+    <section id="view-endings" class="tab-view" hidden>
+      <div class="card filter-card">
+        <div class="dir-controls">
+          <div class="search-input-wrap">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="endings-search" type="text" placeholder="搜尋結局名稱、所屬樓層、選項、角色專屬…" autocomplete="off" />
+          </div>
+          <select id="endings-type-filter" aria-label="依結局種類篩選">
+            <option value="">所有結局種類</option>
+          </select>
+          <label class="toggle-chip">
+            <input type="checkbox" id="endings-verified-only" />
+            <span>僅看已實測</span>
+          </label>
+        </div>
+        <div class="dir-meta" id="endings-dir-meta"></div>
+      </div>
+      <div id="endings-list" class="directory-grid"></div>
+    </section>
+
+    <!-- TAB 4: FUTURE EXTRAS (Events / Quests / Equips) -->
+    <section id="view-extras" class="tab-view" hidden>
+      <div id="extras-container" class="extras-container"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>《狐霖的後室 RPG》攻略資料庫查詢工具 · 純靜態前端 · 資料即時來源為 Google Sheets API</p>
+      <p class="footer-note" id="footer-sheets-status"></p>
+    </div>
+  </footer>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

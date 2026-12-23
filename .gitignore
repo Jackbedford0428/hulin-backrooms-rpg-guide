@@ -1,0 +1,6 @@
+# Local spreadsheet exports / raw database files
+*.xlsx
+
+# OS generated files
+.DS_Store
+Thumbs.db
