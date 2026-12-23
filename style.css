@@ -540,6 +540,16 @@ code,
   box-shadow: 0 0 8px var(--accent);
 }
 
+.label-dot.ordered {
+  background: var(--info);
+  box-shadow: 0 0 8px var(--info);
+}
+
+.label-dot.unordered {
+  background: #c084fc;
+  box-shadow: 0 0 8px rgba(192, 132, 252, 0.7);
+}
+
 .target-type-pills {
   display: inline-flex;
   gap: 4px;
@@ -611,6 +621,100 @@ code,
   font: inherit;
   font-size: 0.94rem;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.combobox-input-sm {
+  padding: 8px 12px;
+  font-size: 0.85rem;
+  border-radius: 8px;
+}
+
+/* Waypoints Section (Ordered & Unordered Must-Visit) */
+.waypoints-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border-color);
+}
+
+.waypoint-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.waypoint-hint {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+}
+
+.waypoint-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 8px;
+}
+
+.waypoint-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.waypoint-chip.ordered {
+  border-color: color-mix(in srgb, var(--info) 45%, transparent);
+  background: var(--info-soft);
+}
+
+.waypoint-chip.unordered {
+  border-color: rgba(192, 132, 252, 0.45);
+  background: rgba(192, 132, 252, 0.14);
+}
+
+.waypoint-order-num {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--info);
+  color: #0b1120;
+}
+
+.waypoint-star {
+  color: #c084fc;
+  font-size: 0.76rem;
+}
+
+.chip-act-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 0 3px;
+  font-size: 0.82rem;
+  line-height: 1.2;
+  border-radius: 4px;
+}
+
+.chip-act-btn:hover:not(:disabled) {
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+
+.chip-act-btn:disabled {
+  opacity: 0.28;
+  cursor: not-allowed;
 }
 
 .combobox-input::placeholder {
@@ -1304,6 +1408,34 @@ code,
   font-weight: 600;
 }
 
+.strip-node.is-milestone-ordered {
+  border: 1px solid color-mix(in srgb, var(--info) 50%, transparent);
+  background: var(--info-soft);
+}
+
+.strip-node.is-milestone-unordered {
+  border: 1px solid rgba(192, 132, 252, 0.5);
+  background: rgba(192, 132, 252, 0.14);
+}
+
+.milestone-tag {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.67rem;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+.milestone-tag.ordered {
+  background: var(--info);
+  color: #0b1120;
+}
+
+.milestone-tag.unordered {
+  background: #c084fc;
+  color: #160a24;
+}
+
 .strip-dot {
   width: 7px;
   height: 7px;
@@ -1384,6 +1516,100 @@ code,
   background: var(--accent-soft);
   border-color: var(--accent);
   color: var(--accent);
+}
+
+.node-index.is-ordered {
+  background: var(--info-soft);
+  border-color: var(--info);
+  color: var(--info);
+}
+
+.node-index.is-unordered {
+  background: rgba(192, 132, 252, 0.18);
+  border-color: #c084fc;
+  color: #c084fc;
+}
+
+/* Pagination & Load-More Ladder */
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  font-size: 0.82rem;
+}
+
+.page-info {
+  color: var(--text-secondary);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.78rem;
+}
+
+.page-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.page-btn {
+  min-width: 32px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.page-btn:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.page-btn.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.page-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.page-ellipsis {
+  padding: 0 4px;
+  color: var(--text-muted);
+}
+
+.load-more-bar {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.load-more-btn {
+  min-width: 240px;
+  padding: 10px 20px;
+}
+
+.load-more-status {
+  font-size: 0.78rem;
+  color: var(--text-muted);
 }
 
 .level-name {
@@ -1851,6 +2077,11 @@ code,
   .endpoint-grid {
     grid-template-columns: 1fr;
     gap: 10px;
+  }
+
+  .waypoints-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
   }
 
   .swap-col {

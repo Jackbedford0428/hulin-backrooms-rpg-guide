@@ -55,14 +55,22 @@
     { key: '其他', type: '其他' },
   ];
 
+  const K_LADDER = [30, 50, 70, 100, 150, 200, 300, 400, 500];
+  const MAX_ORDERED = 10;
+  const MAX_UNORDERED = 8;
+
   // Application State
   const state = {
     db: null,
     activeTab: 'pathfinder',
     mode: 'hop', // 'hop' | 'cost' | 'compare'
-    k: 10,
+    kStepIdx: 0,
+    pageSize: 50,
+    pages: { hop: 1, cost: 1 },
     startLevel: null, // string (level name)
-    target: null, // { type: 'level', level: string } | { type: 'ending', endingId: string, level: string }
+    orderedWaypoints: [], // string[] (in strict relative order)
+    unorderedWaypoints: [], // string[] (unique, any order)
+    target: null, // null | { type: 'level', level: string } | { type: 'ending', endingId: string, level: string }
     targetFilter: 'all', // 'all' | 'level' | 'ending'
     filters: {
       excludeHell: true,
@@ -74,6 +82,17 @@
     lastResults: null,
     toastTimer: null,
   };
+
+  function getCurrentK() {
+    return K_LADDER[Math.min(state.kStepIdx, K_LADDER.length - 1)];
+  }
+
+  function hasValidSearchQuery() {
+    return Boolean(
+      state.startLevel &&
+        (state.target || state.orderedWaypoints.length > 0 || state.unorderedWaypoints.length > 0)
+    );
+  }
 
   // DOM References
   const $ = (sel) => document.querySelector(sel);
@@ -379,19 +398,17 @@
     };
   }
 
-  function buildSearchGraph(db, startName, targetName, filters, weights) {
-    // Determine allowed nodes
+  function buildSearchGraph(db, requiredNames, filters, weights) {
     const allowedNodes = new Set();
     for (const lv of db.levels) {
       if (filters.excludeHell && lv.isHell) continue;
-      // Allow extreme danger if it is explicitly the chosen start or target
-      if (filters.excludeExtreme && lv.danger === '極度危險' && lv.name !== startName && lv.name !== targetName) {
+      // Allow extreme danger if it is explicitly one of the user-selected stops
+      if (filters.excludeExtreme && lv.danger === '極度危險' && !requiredNames.has(lv.name)) {
         continue;
       }
       allowedNodes.add(lv.name);
     }
 
-    // Group parallel edges between (from -> to), evaluate costs, keep best as representative
     const adj = new Map();
     for (const name of allowedNodes) {
       adj.set(name, []);
@@ -440,100 +457,48 @@
     return { allowedNodes, adj };
   }
 
-  function dijkstra(adj, start, target, mode, blockedNodes, blockedEdges) {
-    if (blockedNodes.has(start) || blockedNodes.has(target)) return null;
-
-    const dist = new Map();
-    const prev = new Map(); // node -> { node, transition }
-    const visited = new Set();
-
-    // Simple binary min-heap for fast priority queue
-    const heap = [];
-    const push = (item) => {
-      heap.push(item);
-      let i = heap.length - 1;
+  class MinHeap {
+    constructor() {
+      this.a = [];
+    }
+    get size() {
+      return this.a.length;
+    }
+    push(x) {
+      const a = this.a;
+      a.push(x);
+      let i = a.length - 1;
       while (i > 0) {
         const p = (i - 1) >> 1;
-        if (heap[p].d <= heap[i].d) break;
-        [heap[p], heap[i]] = [heap[i], heap[p]];
+        if (a[p].f <= a[i].f) break;
+        [a[p], a[i]] = [a[i], a[p]];
         i = p;
       }
-    };
-    const pop = () => {
-      const top = heap[0];
-      const last = heap.pop();
-      if (heap.length > 0) {
-        heap[0] = last;
+    }
+    pop() {
+      const a = this.a;
+      const top = a[0];
+      const last = a.pop();
+      if (a.length > 0) {
+        a[0] = last;
         let i = 0;
-        const n = heap.length;
+        const n = a.length;
         while (true) {
-          let smallest = i;
+          let s = i;
           const l = (i << 1) + 1;
           const r = l + 1;
-          if (l < n && heap[l].d < heap[smallest].d) smallest = l;
-          if (r < n && heap[r].d < heap[smallest].d) smallest = r;
-          if (smallest === i) break;
-          [heap[i], heap[smallest]] = [heap[smallest], heap[i]];
-          i = smallest;
+          if (l < n && a[l].f < a[s].f) s = l;
+          if (r < n && a[r].f < a[s].f) s = r;
+          if (s === i) break;
+          [a[i], a[s]] = [a[s], a[i]];
+          i = s;
         }
       }
       return top;
-    };
-
-    dist.set(start, 0);
-    push({ node: start, d: 0 });
-
-    while (heap.length > 0) {
-      const { node, d } = pop();
-      if (visited.has(node)) continue;
-      visited.add(node);
-      if (node === target) break;
-
-      const neighbors = adj.get(node);
-      if (!neighbors) continue;
-
-      for (const tr of neighbors) {
-        if (blockedNodes.has(tr.to)) continue;
-        if (blockedEdges.has(`${node}\u0000${tr.to}`)) continue;
-
-        // Strictly positive weight:
-        // - hop mode: prioritize fewest hops, tie-break by lower cost
-        // - cost mode: prioritize lowest cost, tie-break by fewest hops
-        const w =
-          mode === 'hop'
-            ? 1 + tr.cost * 1e-6
-            : Math.max(0.0001, tr.cost) + 1e-5;
-
-        const nd = d + w;
-        const cur = dist.get(tr.to);
-        if (cur === undefined || nd < cur) {
-          dist.set(tr.to, nd);
-          prev.set(tr.to, { node, transition: tr });
-          push({ node: tr.to, d: nd });
-        }
-      }
     }
-
-    if (!dist.has(target)) return null;
-
-    const nodes = [];
-    const steps = [];
-    let cur = target;
-    while (cur !== start) {
-      nodes.push(cur);
-      const p = prev.get(cur);
-      if (!p) return null;
-      steps.push(p.transition);
-      cur = p.node;
-    }
-    nodes.push(start);
-    nodes.reverse();
-    steps.reverse();
-
-    return { nodes, steps, weight: dist.get(target) };
   }
 
-  function summarizePath(db, nodes, steps) {
+  function summarizePath(db, nodes, steps, orderedNames = [], unorderedNames = []) {
     let totalCost = 0;
     let maxDangerRank = 0;
     let maxDangerLabel = '安全';
@@ -559,9 +524,29 @@
     }
     totalCost = Math.round(totalCost * 100) / 100;
 
+    // Annotate which node positions satisfy ordered / unordered milestones
+    const milestones = new Array(nodes.length).fill(null);
+    const unordSet = new Set(unorderedNames);
+    const seenUnord = new Set();
+    let ordPtr = 0;
+    for (let i = 0; i < nodes.length; i++) {
+      const name = nodes[i];
+      const tags = [];
+      while (ordPtr < orderedNames.length && orderedNames[ordPtr] === name) {
+        tags.push({ type: 'ordered', label: `順${ordPtr + 1}` });
+        ordPtr++;
+      }
+      if (unordSet.has(name) && !seenUnord.has(name)) {
+        seenUnord.add(name);
+        tags.push({ type: 'unordered', label: '必經' });
+      }
+      if (tags.length > 0) milestones[i] = tags;
+    }
+
     return {
       nodes,
       steps,
+      milestones,
       hops: steps.length,
       totalCost,
       maxDangerRank,
@@ -572,95 +557,224 @@
     };
   }
 
-  const MAX_K = 100;
+  function findKShortestPaths(
+    db,
+    startName,
+    targetName,
+    mode,
+    K,
+    filters,
+    weights,
+    orderedNames = [],
+    unorderedNames = []
+  ) {
+    const limitK = Math.max(1, Math.min(K_LADDER[K_LADDER.length - 1], Math.floor(Number(K)) || 30));
+    const hasTarget = Boolean(targetName);
+    const cleanOrdered = orderedNames.filter((n) => db.levelsByName.has(n));
+    const cleanUnordered = Array.from(new Set(unorderedNames.filter((n) => db.levelsByName.has(n))));
 
-  function clampK(val) {
-    const n = Math.floor(Number(val));
-    if (!Number.isFinite(n) || n < 1) return 10;
-    return Math.min(MAX_K, n);
-  }
+    const requiredNames = new Set([
+      startName,
+      ...(hasTarget ? [targetName] : []),
+      ...cleanOrdered,
+      ...cleanUnordered,
+    ]);
 
-  function findKShortestPaths(db, startName, targetName, mode, K, filters, weights) {
-    const limitK = clampK(K);
-    const { allowedNodes, adj } = buildSearchGraph(db, startName, targetName, filters, weights);
+    const { allowedNodes, adj } = buildSearchGraph(db, requiredNames, filters, weights);
 
-    if (!allowedNodes.has(startName) || !allowedNodes.has(targetName)) {
-      return [];
+    for (const req of requiredNames) {
+      if (!allowedNodes.has(req)) return [];
     }
 
-    // 0-hop special case (start === target, e.g., finding an ending on current level)
-    if (startName === targetName) {
-      return [summarizePath(db, [startName], [])];
+    const nodeList = Array.from(allowedNodes);
+    const nodeIdx = new Map(nodeList.map((n, i) => [n, i]));
+    const N = nodeList.length;
+
+    const sIdx = nodeIdx.get(startName);
+    const tIdx = hasTarget ? nodeIdx.get(targetName) : -1;
+    const ordIds = cleanOrdered.map((n) => nodeIdx.get(n));
+    const unordIds = cleanUnordered.map((n) => nodeIdx.get(n));
+    const unordBit = new Map(unordIds.map((id, i) => [id, 1 << i]));
+
+    const M = ordIds.length;
+    const P = unordIds.length;
+    const fullMask = (1 << P) - 1;
+    const numMasks = 1 << P;
+    const numOrd = M + 1;
+    const strideOrd = numMasks;
+    const strideNode = numOrd * numMasks;
+    const totalStates = N * strideNode;
+
+    const encode = (u, o, m) => u * strideNode + o * strideOrd + m;
+    const advance = (u, o, m) => {
+      let no = o;
+      while (no < M && ordIds[no] === u) no++;
+      const bit = unordBit.get(u) || 0;
+      const nm = bit ? m | bit : m;
+      return [no, nm];
+    };
+
+    // 0-hop check: start node already fulfills all milestones and target
+    const [initO, initM] = advance(sIdx, 0, 0);
+    if (initO === M && initM === fullMask && (!hasTarget || sIdx === tIdx)) {
+      return [summarizePath(db, [startName], [], cleanOrdered, cleanUnordered)];
     }
 
-    const emptyNodes = new Set();
-    const emptyEdges = new Set();
-    const first = dijkstra(adj, startName, targetName, mode, emptyNodes, emptyEdges);
-    if (!first) return [];
+    // Build indexed adjacency and reverse adjacency with exact edge weights
+    const idxAdj = Array.from({ length: N }, () => []);
+    const revAdj = Array.from({ length: N }, () => []);
+    for (let u = 0; u < N; u++) {
+      const neighbors = adj.get(nodeList[u]) || [];
+      for (const tr of neighbors) {
+        const v = nodeIdx.get(tr.to);
+        if (v === undefined) continue;
+        const w =
+          mode === 'hop'
+            ? 1 + tr.cost * 1e-6
+            : Math.max(0.0001, tr.cost) + 1e-5;
+        idxAdj[u].push({ to: v, w, tr });
+        revAdj[v].push({ from: u, w });
+      }
+    }
 
-    const A = [first];
-    const B = [];
-    const seenCandidates = new Set([first.nodes.join('\u0001')]);
+    // Step 1: Exact Reverse Dijkstra in state space to compute h(state) -> goal
+    const h = new Float64Array(totalStates);
+    h.fill(Infinity);
+    const pq = new MinHeap();
 
-    for (let k = 1; k < limitK; k++) {
-      const prevPath = A[k - 1];
+    if (hasTarget) {
+      const gs = encode(tIdx, M, fullMask);
+      h[gs] = 0;
+      pq.push({ s: gs, f: 0 });
+    } else {
+      for (let u = 0; u < N; u++) {
+        const gs = encode(u, M, fullMask);
+        h[gs] = 0;
+        pq.push({ s: gs, f: 0 });
+      }
+    }
 
-      for (let i = 0; i < prevPath.nodes.length - 1; i++) {
-        const spurNode = prevPath.nodes[i];
-        const rootNodes = prevPath.nodes.slice(0, i + 1);
-        const rootSteps = prevPath.steps.slice(0, i);
+    while (pq.size > 0) {
+      const { s, f: d } = pq.pop();
+      if (d > h[s]) continue;
 
-        const blockedEdges = new Set();
-        for (const p of A) {
-          if (p.nodes.length > i + 1) {
-            let samePrefix = true;
-            for (let j = 0; j <= i; j++) {
-              if (p.nodes[j] !== rootNodes[j]) {
-                samePrefix = false;
-                break;
-              }
-            }
-            if (samePrefix) {
-              blockedEdges.add(`${p.nodes[i]}\u0000${p.nodes[i + 1]}`);
+      const v = Math.floor(s / strideNode);
+      const rem = s - v * strideNode;
+      const no = Math.floor(rem / strideOrd);
+      const nm = rem - no * strideOrd;
+
+      // Determine valid predecessor (o, m) pairs that advance into (no, nm) upon entering v
+      const b = unordBit.get(v) || 0;
+      let prevMs;
+      if (b === 0) {
+        prevMs = [nm];
+      } else if (nm & b) {
+        prevMs = [nm, nm & ~b];
+      } else {
+        continue; // Impossible to be at v without its unordered bit set
+      }
+
+      const prevOs = [];
+      if (no === M || ordIds[no] !== v) prevOs.push(no);
+      let po = no - 1;
+      while (po >= 0 && ordIds[po] === v) {
+        prevOs.push(po);
+        po--;
+      }
+      if (prevOs.length === 0) continue;
+
+      const revEdges = revAdj[v];
+      for (let ei = 0; ei < revEdges.length; ei++) {
+        const { from: u, w } = revEdges[ei];
+        const nd = d + w;
+        for (let oi = 0; oi < prevOs.length; oi++) {
+          const o = prevOs[oi];
+          for (let mi = 0; mi < prevMs.length; mi++) {
+            const ps = encode(u, o, prevMs[mi]);
+            if (nd < h[ps]) {
+              h[ps] = nd;
+              pq.push({ s: ps, f: nd });
             }
           }
         }
-
-        const blockedNodes = new Set();
-        for (let j = 0; j < i; j++) {
-          blockedNodes.add(rootNodes[j]);
-        }
-
-        const spurPath = dijkstra(adj, spurNode, targetName, mode, blockedNodes, blockedEdges);
-        if (!spurPath) continue;
-
-        const totalNodes = rootNodes.concat(spurPath.nodes.slice(1));
-        const key = totalNodes.join('\u0001');
-        if (seenCandidates.has(key)) continue;
-        seenCandidates.add(key);
-
-        const totalSteps = rootSteps.concat(spurPath.steps);
-        let rootWeight = 0;
-        for (const tr of rootSteps) {
-          rootWeight +=
-            mode === 'hop'
-              ? 1 + tr.cost * 1e-6
-              : Math.max(0.0001, tr.cost) + 1e-5;
-        }
-
-        B.push({
-          nodes: totalNodes,
-          steps: totalSteps,
-          weight: rootWeight + spurPath.weight,
-        });
       }
-
-      if (B.length === 0) break;
-      B.sort((a, b) => a.weight - b.weight);
-      A.push(B.shift());
     }
 
-    return A.map((p) => summarizePath(db, p.nodes, p.steps));
+    const startState = encode(sIdx, initO, initM);
+    if (!Number.isFinite(h[startState])) return [];
+
+    // Step 2: Best-First A* K-Shortest Enumeration using exact admissible heuristic h
+    const simpleNodesOnly = M === 0 && P === 0;
+    const open = new MinHeap();
+    open.push({ s: startState, tr: null, g: 0, f: h[startState], prev: null });
+
+    const results = [];
+    let pops = 0;
+    const maxPops = Math.max(150000, limitK * 800);
+
+    while (open.size > 0 && results.length < limitK && pops < maxPops) {
+      const cur = open.pop();
+      pops++;
+
+      const s = cur.s;
+      const u = Math.floor(s / strideNode);
+      const rem = s - u * strideNode;
+      const o = Math.floor(rem / strideOrd);
+      const m = rem - o * strideOrd;
+
+      if (o === M && m === fullMask && (!hasTarget || u === tIdx)) {
+        const nodes = [];
+        const steps = [];
+        let p = cur;
+        while (p) {
+          nodes.push(nodeList[Math.floor(p.s / strideNode)]);
+          if (p.tr) steps.push(p.tr);
+          p = p.prev;
+        }
+        nodes.reverse();
+        steps.reverse();
+        results.push(summarizePath(db, nodes, steps, cleanOrdered, cleanUnordered));
+        continue;
+      }
+
+      const edges = idxAdj[u];
+      for (let i = 0; i < edges.length; i++) {
+        const { to: v, w, tr } = edges[i];
+        const [no, nm] = advance(v, o, m);
+        const ns = encode(v, no, nm);
+        const hv = h[ns];
+        if (!Number.isFinite(hv)) continue;
+
+        // Prevent cycles:
+        // - Standard mode: strictly simple path (no repeated level)
+        // - Waypoint mode: no repeated (level, ordIdx, mask) state (allows hub backtracking after hitting a waypoint)
+        let dup = false;
+        let p = cur;
+        if (simpleNodesOnly) {
+          while (p) {
+            if (Math.floor(p.s / strideNode) === v) {
+              dup = true;
+              break;
+            }
+            p = p.prev;
+          }
+        } else {
+          while (p) {
+            if (p.s === ns) {
+              dup = true;
+              break;
+            }
+            p = p.prev;
+          }
+        }
+        if (dup) continue;
+
+        const ng = cur.g + w;
+        open.push({ s: ns, tr, g: ng, f: ng + hv, prev: cur });
+      }
+    }
+
+    return results;
   }
 
   // ========================================================================
@@ -776,7 +890,7 @@
     });
 
     inputEl.addEventListener('input', () => {
-      clearBtnEl.hidden = inputEl.value.length === 0;
+      if (clearBtnEl) clearBtnEl.hidden = inputEl.value.length === 0;
       openDropdown();
     });
 
@@ -815,13 +929,15 @@
       }
     });
 
-    clearBtnEl.addEventListener('click', () => {
-      inputEl.value = '';
-      clearBtnEl.hidden = true;
-      onClear();
-      inputEl.focus();
-      openDropdown();
-    });
+    if (clearBtnEl) {
+      clearBtnEl.addEventListener('click', () => {
+        inputEl.value = '';
+        clearBtnEl.hidden = true;
+        if (onClear) onClear();
+        inputEl.focus();
+        openDropdown();
+      });
+    }
 
     document.addEventListener('click', (e) => {
       if (!e.target.closest(`#${inputEl.closest('.combobox').id}`)) {
@@ -873,10 +989,71 @@
         }
       }
     } else {
-      targetMeta.innerHTML = '<span>可選擇任意樓層或特定結局作為目標</span>';
+      targetMeta.innerHTML = '<span>選填：可留空，改用下方「依序必經／任意必經」樓層</span>';
     }
 
     swapBtn.disabled = !(state.startLevel && state.target && state.target.type === 'level');
+  }
+
+  function renderWaypointChips() {
+    const ordEl = $('#ordered-chips');
+    const unordEl = $('#unordered-chips');
+
+    if (state.orderedWaypoints.length === 0) {
+      ordEl.innerHTML = '';
+    } else {
+      ordEl.innerHTML = state.orderedWaypoints
+        .map(
+          (lvName, i) => `
+        <span class="waypoint-chip ordered">
+          <span class="waypoint-order-num">${i + 1}</span>
+          <span>${escapeHtml(lvName)}</span>
+          <button type="button" class="chip-act-btn js-ord-move" data-idx="${i}" data-dir="-1" title="往前移" ${i === 0 ? 'disabled' : ''}>←</button>
+          <button type="button" class="chip-act-btn js-ord-move" data-idx="${i}" data-dir="1" title="往後移" ${i === state.orderedWaypoints.length - 1 ? 'disabled' : ''}>→</button>
+          <button type="button" class="chip-act-btn js-ord-del" data-idx="${i}" title="移除">&times;</button>
+        </span>`
+        )
+        .join('');
+    }
+
+    if (state.unorderedWaypoints.length === 0) {
+      unordEl.innerHTML = '';
+    } else {
+      unordEl.innerHTML = state.unorderedWaypoints
+        .map(
+          (lvName, i) => `
+        <span class="waypoint-chip unordered">
+          <span class="waypoint-star">★</span>
+          <span>${escapeHtml(lvName)}</span>
+          <button type="button" class="chip-act-btn js-unord-del" data-idx="${i}" title="移除">&times;</button>
+        </span>`
+        )
+        .join('');
+    }
+  }
+
+  function addOrderedWaypoint(levelName) {
+    if (state.orderedWaypoints.length >= MAX_ORDERED) {
+      showToast(`依序必經樓層最多可設定 ${MAX_ORDERED} 個`);
+      return;
+    }
+    state.orderedWaypoints.push(levelName);
+    renderWaypointChips();
+    if (hasValidSearchQuery()) runPathSearch();
+  }
+
+  function addUnorderedWaypoint(levelName) {
+    if (state.unorderedWaypoints.includes(levelName)) {
+      showToast(`「${levelName}」已在任意必經清單中`);
+      return;
+    }
+    if (state.unorderedWaypoints.length >= MAX_UNORDERED) {
+      showToast(`任意必經樓層最多可設定 ${MAX_UNORDERED} 個`);
+      return;
+    }
+    state.unorderedWaypoints.push(levelName);
+    renderWaypointChips();
+    if (hasValidSearchQuery()) runPathSearch();
   }
 
   function setStartLevel(levelName) {
@@ -924,15 +1101,31 @@
       .join('');
   }
 
-  function renderLevelNodeHtml(lvName, idx, totalNodes) {
+  function renderLevelNodeHtml(lvName, idx, totalNodes, milestoneTags = null) {
     const lv = state.db.levelsByName.get(lvName);
     if (!lv) {
       return `<div class="level-node"><div class="level-node-trigger"><span>${escapeHtml(lvName)}</span></div></div>`;
     }
     const isStart = idx === 0;
     const isEnd = idx === totalNodes - 1;
-    const indexCls = isStart ? 'is-start' : isEnd ? 'is-end' : '';
-    const indexLabel = isStart ? '起' : isEnd ? '終' : String(idx);
+    const primaryTag = milestoneTags && milestoneTags.length > 0 ? milestoneTags[0] : null;
+    let indexCls = '';
+    let indexLabel = String(idx);
+    if (isStart) {
+      indexCls = 'is-start';
+      indexLabel = '起';
+    } else if (isEnd) {
+      indexCls = 'is-end';
+      indexLabel = '終';
+    } else if (primaryTag) {
+      indexCls = primaryTag.type === 'ordered' ? 'is-ordered' : 'is-unordered';
+      indexLabel = primaryTag.type === 'ordered' ? primaryTag.label.replace('順', '') : '★';
+    }
+    const milestoneBadgesHtml = milestoneTags
+      ? milestoneTags
+          .map((t) => `<span class="milestone-tag ${t.type}">${escapeHtml(t.label)}</span>`)
+          .join('')
+      : '';
     const endingBadges = getLevelEndingSummaryBadges(lv);
 
     const endingsDetailHtml =
@@ -975,6 +1168,7 @@
           <div class="level-node-left">
             <span class="node-index ${indexCls}">${indexLabel}</span>
             <span class="level-name">${escapeHtml(lv.name)}</span>
+            ${milestoneBadgesHtml}
             ${renderDangerBadgeHtml(lv.danger)}
             ${lv.category !== '一般' ? `<span class="badge badge-special">${escapeHtml(lv.category)}</span>` : ''}
             ${lv.verified ? '<span class="badge badge-verified">✓ 已實測</span>' : ''}
@@ -997,6 +1191,8 @@
           <div class="level-detail-actions">
             <button type="button" class="btn btn-sm btn-ghost js-set-start" data-level="${escapeHtml(lv.name)}">設為起點</button>
             <button type="button" class="btn btn-sm btn-ghost js-set-target" data-level="${escapeHtml(lv.name)}">設為終點</button>
+            <button type="button" class="btn btn-sm btn-ghost js-add-ordered" data-level="${escapeHtml(lv.name)}">＋ 依序必經</button>
+            <button type="button" class="btn btn-sm btn-ghost js-add-unordered" data-level="${escapeHtml(lv.name)}">＋ 任意必經</button>
           </div>
         </div>
       </div>
@@ -1164,7 +1360,8 @@
   function renderTimelineHtml(path, endingObj) {
     let timelineHtml = '';
     path.nodes.forEach((lvName, i) => {
-      timelineHtml += renderLevelNodeHtml(lvName, i, path.nodes.length);
+      const mTags = path.milestones ? path.milestones[i] : null;
+      timelineHtml += renderLevelNodeHtml(lvName, i, path.nodes.length, mTags);
       if (i < path.steps.length) {
         timelineHtml += renderStepTransitionHtml(path.steps[i], i);
       }
@@ -1183,7 +1380,16 @@
         const lv = state.db.levelsByName.get(name);
         const dm = getDangerMeta(lv ? lv.danger : '');
         const arrow = i < path.nodes.length - 1 ? '<span class="strip-arrow">→</span>' : '';
-        return `<span class="strip-node"><span class="strip-dot" style="background:${dm.dot}"></span>${escapeHtml(name)}</span>${arrow}`;
+        const mTags = path.milestones ? path.milestones[i] : null;
+        let nodeCls = '';
+        let tagHtml = '';
+        if (mTags && mTags.length > 0) {
+          nodeCls = mTags[0].type === 'ordered' ? ' is-milestone-ordered' : ' is-milestone-unordered';
+          tagHtml = mTags
+            .map((t) => `<span class="milestone-tag ${t.type}">${escapeHtml(t.label)}</span>`)
+            .join('');
+        }
+        return `<span class="strip-node${nodeCls}"><span class="strip-dot" style="background:${dm.dot}"></span>${tagHtml}${escapeHtml(name)}</span>${arrow}`;
       })
       .join('');
 
@@ -1220,93 +1426,143 @@
     `;
   }
 
-  function renderNoPathBox(startName, targetLabel) {
+  function renderPaginationBarHtml(listId, totalCount, page, pageSize) {
+    if (totalCount <= pageSize) return '';
+    const totalPages = Math.ceil(totalCount / pageSize);
+    const cur = Math.max(1, Math.min(page, totalPages));
+    const startIdx = (cur - 1) * pageSize + 1;
+    const endIdx = Math.min(totalCount, cur * pageSize);
+
+    // Build compact page button list with ellipsis
+    const pageNums = [];
+    for (let p = 1; p <= totalPages; p++) {
+      if (p === 1 || p === totalPages || (p >= cur - 2 && p <= cur + 2)) {
+        pageNums.push(p);
+      } else if (pageNums[pageNums.length - 1] !== '...') {
+        pageNums.push('...');
+      }
+    }
+
+    const buttonsHtml = pageNums
+      .map((p) =>
+        p === '...'
+          ? '<span class="page-ellipsis">…</span>'
+          : `<button type="button" class="page-btn js-page-btn${p === cur ? ' active' : ''}" data-list-id="${listId}" data-page="${p}">${p}</button>`
+      )
+      .join('');
+
+    return `
+      <div class="pagination-bar">
+        <span class="page-info">顯示第 ${startIdx}–${endIdx} 條／共 ${totalCount} 條（第 ${cur}/${totalPages} 頁）</span>
+        <div class="page-controls">
+          <button type="button" class="page-btn js-page-btn" data-list-id="${listId}" data-page="${cur - 1}" ${cur <= 1 ? 'disabled' : ''}>上一頁</button>
+          ${buttonsHtml}
+          <button type="button" class="page-btn js-page-btn" data-list-id="${listId}" data-page="${cur + 1}" ${cur >= totalPages ? 'disabled' : ''}>下一頁</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderPagedListHtml(paths, endingObj, listId) {
+    const total = paths.length;
+    const totalPages = Math.max(1, Math.ceil(total / state.pageSize));
+    const curPage = Math.max(1, Math.min(state.pages[listId] || 1, totalPages));
+    state.pages[listId] = curPage;
+    const sliceStart = (curPage - 1) * state.pageSize;
+    const slice = paths.slice(sliceStart, sliceStart + state.pageSize);
+    const cardsHtml = slice
+      .map((p, offset) => renderPathCardHtml(p, sliceStart + offset, endingObj, listId))
+      .join('');
+    const pagHtml = renderPaginationBarHtml(listId, total, curPage, state.pageSize);
+    return `
+      <div class="path-list">${cardsHtml}</div>
+      ${pagHtml}
+    `;
+  }
+
+  function renderLoadMoreBarHtml(maxFoundCount) {
+    const curK = getCurrentK();
+    const hasNextStep = state.kStepIdx < K_LADDER.length - 1;
+    const mayHaveMore = maxFoundCount >= curK;
+
+    if (mayHaveMore && hasNextStep) {
+      const nextK = K_LADDER[state.kStepIdx + 1];
+      return `
+        <div class="load-more-bar">
+          <button type="button" class="btn btn-primary load-more-btn js-load-more">
+            載入更多路線（擴展至前 ${nextK} 條）
+          </button>
+          <span class="load-more-status">目前已計算前 ${curK} 條 · 階梯上限：30 → 50 → 70 → 100 → 150 → 200 → 300 → 400 → 500</span>
+        </div>
+      `;
+    }
+
+    if (!mayHaveMore) {
+      return `
+        <div class="load-more-bar">
+          <span class="load-more-status">已顯示此條件下全部 ${maxFoundCount} 條可用路線</span>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="load-more-bar">
+        <span class="load-more-status">已達系統顯示上限（前 ${curK} 條路線）</span>
+      </div>
+    `;
+  }
+
+  function renderNoPathBox(startName, routeDesc) {
     const hints = [];
     if (state.filters.verifiedOnly) hints.push('關閉「僅限已實測路徑」（目前多數路線仍在逐步實測校對中）');
     if (state.filters.excludeRandom) hints.push('關閉「排除隨機結果」');
     if (state.filters.excludeExtreme) hints.push('關閉「避開極度危險」');
-    if (state.filters.excludeHell) hints.push('若該路線必經純陰間樓層，可嘗試取消「屏蔽純陰間樓層」');
+    if (state.filters.excludeHell) hints.push('若必經純陰間樓層，可嘗試取消「屏蔽純陰間樓層」');
 
     return `
       <div class="no-results-box">
-        <h3>找不到從「${escapeHtml(startName)}」前往「${escapeHtml(targetLabel)}」的可用路徑</h3>
+        <h3>找不到從「${escapeHtml(startName)}」出發且符合條件（${escapeHtml(routeDesc)}）的可用路徑</h3>
         <p>${
           hints.length > 0
             ? `建議調整篩選條件：${hints.join('、')}。`
-            : '在現有資料庫紀錄中，兩者之間目前沒有相連的有向轉換路徑。'
+            : '在現有資料庫紀錄中，這些節點之間目前沒有相連的有向轉換路徑。'
         }</p>
       </div>
     `;
   }
 
-  function runPathSearch() {
-    if (!state.db) return;
+  function renderCurrentResults() {
+    const res = state.lastResults;
+    if (!res) return;
     const container = $('#results-container');
+    const { endingObj, startName, routeDesc, ordered, unordered } = res;
 
-    if (!state.startLevel || !state.target) {
-      showToast('請先選擇起點樓層與目標終點');
-      return;
-    }
-
-    const startLv = state.db.levelsByName.get(state.startLevel);
-    const targetLv = state.db.levelsByName.get(state.target.level);
-    const endingObj =
-      state.target.type === 'ending' ? state.db.endingsById.get(state.target.endingId) : null;
-
-    if (!startLv || !targetLv) {
-      showToast('起點或終點不在目前資料庫中');
-      return;
-    }
-
-    if (state.filters.excludeHell && (startLv.isHell || targetLv.isHell)) {
-      container.innerHTML = `
-        <div class="no-results-box">
-          <h3>已屏蔽「純陰間」難度樓層</h3>
-          <p>你選擇的起點或目標包含「純陰間」難度樓層（${escapeHtml(startLv.isHell ? startLv.name : targetLv.name)}）。如需查詢此路線，請取消勾選上方「屏蔽『純陰間』樓層」。</p>
-        </div>
-      `;
-      return;
-    }
-
-    syncUrlParams();
-
-    const targetLabel = endingObj ? `${endingObj.name}（${endingObj.level}）` : targetLv.name;
+    const waypointBadges = [
+      ordered.length > 0 ? `<span class="badge badge-info">依序：${escapeHtml(ordered.join(' → '))}</span>` : '',
+      unordered.length > 0 ? `<span class="badge badge-special">任意必經：${escapeHtml(unordered.join('、'))}</span>` : '',
+    ]
+      .filter(Boolean)
+      .join('');
 
     if (state.mode === 'compare') {
-      const hopPaths = findKShortestPaths(
-        state.db,
-        startLv.name,
-        targetLv.name,
-        'hop',
-        state.k,
-        state.filters,
-        state.weights
-      );
-      const costPaths = findKShortestPaths(
-        state.db,
-        startLv.name,
-        targetLv.name,
-        'cost',
-        state.k,
-        state.filters,
-        state.weights
-      );
-      state.lastResults = { hop: hopPaths, cost: costPaths, endingObj };
-
+      const hopPaths = res.hop || [];
+      const costPaths = res.cost || [];
       if (hopPaths.length === 0 && costPaths.length === 0) {
-        container.innerHTML = renderNoPathBox(startLv.name, targetLabel);
+        container.innerHTML = renderNoPathBox(startName, routeDesc);
         return;
       }
 
+      const maxFound = Math.max(hopPaths.length, costPaths.length);
       container.innerHTML = `
         <div class="results-summary">
           <h2>
-            <span>${escapeHtml(startLv.name)}</span>
+            <span>${escapeHtml(startName)}</span>
             <span class="strip-arrow">→</span>
-            <span>${escapeHtml(targetLabel)}</span>
+            <span>${escapeHtml(routeDesc)}</span>
+            ${waypointBadges}
           </h2>
           <div class="summary-meta">
-            <span>並排對照模式 · 最多前 ${state.k} 條不重複簡單路徑</span>
+            <span>並排對照模式 · 目前載入前 ${res.currentK} 條</span>
             <button type="button" class="btn btn-sm btn-ghost js-share-url">複製分享連結</button>
           </div>
         </div>
@@ -1316,35 +1572,22 @@
               <span>依跳數排序（最少轉換優先）</span>
               <span class="badge badge-accent">共 ${hopPaths.length} 條</span>
             </div>
-            <div class="path-list">
-              ${hopPaths.map((p, i) => renderPathCardHtml(p, i, endingObj, 'hop')).join('')}
-            </div>
+            ${renderPagedListHtml(hopPaths, endingObj, 'hop')}
           </div>
           <div>
             <div class="compare-column-head">
               <span>依成本排序（權重最低優先）</span>
               <span class="badge badge-info">共 ${costPaths.length} 條</span>
             </div>
-            <div class="path-list">
-              ${costPaths.map((p, i) => renderPathCardHtml(p, i, endingObj, 'cost')).join('')}
-            </div>
+            ${renderPagedListHtml(costPaths, endingObj, 'cost')}
           </div>
         </div>
+        ${renderLoadMoreBarHtml(maxFound)}
       `;
     } else {
-      const paths = findKShortestPaths(
-        state.db,
-        startLv.name,
-        targetLv.name,
-        state.mode,
-        state.k,
-        state.filters,
-        state.weights
-      );
-      state.lastResults = { [state.mode]: paths, endingObj };
-
+      const paths = res[state.mode] || [];
       if (paths.length === 0) {
-        container.innerHTML = renderNoPathBox(startLv.name, targetLabel);
+        container.innerHTML = renderNoPathBox(startName, routeDesc);
         return;
       }
 
@@ -1352,21 +1595,154 @@
       container.innerHTML = `
         <div class="results-summary">
           <h2>
-            <span>${escapeHtml(startLv.name)}</span>
+            <span>${escapeHtml(startName)}</span>
             <span class="strip-arrow">→</span>
-            <span>${escapeHtml(targetLabel)}</span>
-            <span class="badge badge-accent">找到 ${paths.length} 條路徑</span>
+            <span>${escapeHtml(routeDesc)}</span>
+            ${waypointBadges}
+            <span class="badge badge-accent">已找到 ${paths.length} 條</span>
           </h2>
           <div class="summary-meta">
             <span>${modeText} · 點擊任一條路徑可展開詳細節點與步驟</span>
             <button type="button" class="btn btn-sm btn-ghost js-share-url">複製分享連結</button>
           </div>
         </div>
-        <div class="path-list">
-          ${paths.map((p, i) => renderPathCardHtml(p, i, endingObj, state.mode)).join('')}
-        </div>
+        ${renderPagedListHtml(paths, endingObj, state.mode)}
+        ${renderLoadMoreBarHtml(paths.length)}
       `;
     }
+  }
+
+  function runPathSearch(options = {}) {
+    if (!state.db) return;
+    const { preserveLadder = false, jumpToIndex = null } = options;
+    const container = $('#results-container');
+
+    if (!state.startLevel) {
+      showToast('請先選擇出發樓層（起點）');
+      return;
+    }
+
+    if (!state.target && state.orderedWaypoints.length === 0 && state.unorderedWaypoints.length === 0) {
+      showToast('請選擇最終目標，或至少加入一個「依序必經／任意必經」樓層');
+      return;
+    }
+
+    const startLv = state.db.levelsByName.get(state.startLevel);
+    const targetLv = state.target ? state.db.levelsByName.get(state.target.level) : null;
+    const endingObj =
+      state.target && state.target.type === 'ending'
+        ? state.db.endingsById.get(state.target.endingId)
+        : null;
+
+    if (!startLv || (state.target && !targetLv)) {
+      showToast('起點或目標不在目前資料庫中');
+      return;
+    }
+
+    // Check if any selected node is a shielded 純陰間 level
+    if (state.filters.excludeHell) {
+      const selectedNames = [
+        startLv.name,
+        ...(targetLv ? [targetLv.name] : []),
+        ...state.orderedWaypoints,
+        ...state.unorderedWaypoints,
+      ];
+      const hellHit = selectedNames.find((n) => state.db.levelsByName.get(n)?.isHell);
+      if (hellHit) {
+        container.innerHTML = `
+          <div class="no-results-box">
+            <h3>已屏蔽「純陰間」難度樓層</h3>
+            <p>你選擇的節點包含「純陰間」難度樓層（${escapeHtml(hellHit)}）。如需查詢此路線，請取消勾選上方「屏蔽『純陰間』樓層」。</p>
+          </div>
+        `;
+        return;
+      }
+    }
+
+    if (!preserveLadder) {
+      state.kStepIdx = 0;
+      state.pages = { hop: 1, cost: 1 };
+    }
+
+    const curK = getCurrentK();
+    syncUrlParams();
+
+    const targetName = targetLv ? targetLv.name : null;
+    const routeDesc = endingObj
+      ? `${endingObj.name}（${endingObj.level}）`
+      : targetLv
+        ? targetLv.name
+        : '走完所有必經樓層（不限終點）';
+
+    const ordered = [...state.orderedWaypoints];
+    const unordered = [...state.unorderedWaypoints];
+
+    if (state.mode === 'compare') {
+      const hopPaths = findKShortestPaths(
+        state.db,
+        startLv.name,
+        targetName,
+        'hop',
+        curK,
+        state.filters,
+        state.weights,
+        ordered,
+        unordered
+      );
+      const costPaths = findKShortestPaths(
+        state.db,
+        startLv.name,
+        targetName,
+        'cost',
+        curK,
+        state.filters,
+        state.weights,
+        ordered,
+        unordered
+      );
+      state.lastResults = {
+        hop: hopPaths,
+        cost: costPaths,
+        endingObj,
+        startName: startLv.name,
+        routeDesc,
+        ordered,
+        unordered,
+        currentK: curK,
+      };
+      if (jumpToIndex !== null) {
+        const targetPage = Math.floor(jumpToIndex / state.pageSize) + 1;
+        state.pages.hop = Math.min(targetPage, Math.max(1, Math.ceil(hopPaths.length / state.pageSize)));
+        state.pages.cost = Math.min(targetPage, Math.max(1, Math.ceil(costPaths.length / state.pageSize)));
+      }
+    } else {
+      const paths = findKShortestPaths(
+        state.db,
+        startLv.name,
+        targetName,
+        state.mode,
+        curK,
+        state.filters,
+        state.weights,
+        ordered,
+        unordered
+      );
+      state.lastResults = {
+        [state.mode]: paths,
+        endingObj,
+        startName: startLv.name,
+        routeDesc,
+        ordered,
+        unordered,
+        currentK: curK,
+      };
+      if (jumpToIndex !== null) {
+        const targetPage = Math.floor(jumpToIndex / state.pageSize) + 1;
+        state.pages[state.mode] = Math.min(targetPage, Math.max(1, Math.ceil(paths.length / state.pageSize)));
+      }
+    }
+
+    renderCurrentResults();
   }
 
   // ========================================================================
@@ -1452,6 +1828,7 @@
             <span class="badge badge-muted">入口 ${inCount} · 出口 ${outCount}</span>
             <div class="step-badges">
               <button type="button" class="btn btn-sm btn-ghost js-set-start" data-level="${escapeHtml(lv.name)}">從此出發</button>
+              <button type="button" class="btn btn-sm btn-ghost js-add-unordered" data-level="${escapeHtml(lv.name)}">＋必經</button>
               <button type="button" class="btn btn-sm btn-primary js-set-target" data-level="${escapeHtml(lv.name)}">導航至此</button>
             </div>
           </div>
@@ -1582,6 +1959,9 @@
       examples.push({
         label: `示範：${lv0} → 樞紐 The Hub`,
         action: () => {
+          state.orderedWaypoints = [];
+          state.unorderedWaypoints = [];
+          renderWaypointChips();
           setStartLevel(lv0);
           setTargetLevel(hub.name);
           runPathSearch();
@@ -1594,6 +1974,9 @@
       examples.push({
         label: `示範：${lv0} → 結局「${megEnding.name}」`,
         action: () => {
+          state.orderedWaypoints = [];
+          state.unorderedWaypoints = [];
+          renderWaypointChips();
           setStartLevel(lv0);
           setTargetEnding(megEnding.id);
           runPathSearch();
@@ -1601,13 +1984,31 @@
       });
     }
 
+    const lv1 = state.db.levels.find((l) => l.name === 'Lv1 停車區');
+    const lv4 = state.db.levels.find((l) => l.name === 'Lv4 廢棄辦公室');
     const lv11 = state.db.levels.find((l) => l.name.startsWith('Lv11 '));
-    if (lv11) {
+    if (lv1 && lv4 && lv11) {
       examples.push({
-        label: `示範：${lv0} → ${lv11.name}`,
+        label: `示範（不限終點）：${lv0} 路過 Lv1、Lv4、Lv11`,
         action: () => {
           setStartLevel(lv0);
-          setTargetLevel(lv11.name);
+          setTargetLevel(null);
+          state.orderedWaypoints = [];
+          state.unorderedWaypoints = [lv1.name, lv4.name, lv11.name];
+          renderWaypointChips();
+          runPathSearch();
+        },
+      });
+    }
+    if (lv1 && lv4 && hub) {
+      examples.push({
+        label: `示範（依序必經）：${lv0} → Lv1 → Lv4 → 樞紐`,
+        action: () => {
+          setStartLevel(lv0);
+          setTargetLevel(hub.name);
+          state.orderedWaypoints = [lv1.name, lv4.name];
+          state.unorderedWaypoints = [];
+          renderWaypointChips();
           runPathSearch();
         },
       });
@@ -1655,6 +2056,18 @@
         url.searchParams.delete('target');
       }
 
+      if (state.orderedWaypoints.length > 0) {
+        url.searchParams.set('ord', state.orderedWaypoints.join('|'));
+      } else {
+        url.searchParams.delete('ord');
+      }
+
+      if (state.unorderedWaypoints.length > 0) {
+        url.searchParams.set('unord', state.unorderedWaypoints.join('|'));
+      } else {
+        url.searchParams.delete('unord');
+      }
+
       url.searchParams.set('mode', state.mode);
       window.history.replaceState({}, '', url.toString());
     } catch {
@@ -1669,6 +2082,8 @@
       const target = params.get('target');
       const type = params.get('type');
       const mode = params.get('mode');
+      const ordParam = params.get('ord');
+      const unordParam = params.get('unord');
 
       if (mode && ['hop', 'cost', 'compare'].includes(mode)) {
         state.mode = mode;
@@ -1685,14 +2100,29 @@
         setStartLevel('Lv0 大廳');
       }
 
+      if (ordParam) {
+        state.orderedWaypoints = ordParam
+          .split('|')
+          .filter((n) => state.db.levelsByName.has(n))
+          .slice(0, MAX_ORDERED);
+      }
+      if (unordParam) {
+        state.unorderedWaypoints = Array.from(
+          new Set(unordParam.split('|').filter((n) => state.db.levelsByName.has(n)))
+        ).slice(0, MAX_UNORDERED);
+      }
+      renderWaypointChips();
+
       if (target) {
         if (type === 'ending' && state.db.endingsById.has(target)) {
           setTargetEnding(target);
-          runPathSearch();
         } else if (state.db.levelsByName.has(target)) {
           setTargetLevel(target);
-          runPathSearch();
         }
+      }
+
+      if (hasValidSearchQuery()) {
+        runPathSearch();
       }
     } catch {
       if (state.db.levelsByName.has('Lv0 大廳')) {
@@ -1778,7 +2208,7 @@
           b.classList.toggle('active', active);
           b.setAttribute('aria-selected', String(active));
         });
-        if (state.startLevel && state.target) runPathSearch();
+        if (hasValidSearchQuery()) runPathSearch();
       });
     });
 
@@ -1792,40 +2222,11 @@
       });
     });
 
-    // K count (presets + custom 1..100)
-    const selectK = $('#select-k');
-    const customKInput = $('#input-k-custom');
-
-    const applyCustomK = () => {
-      const raw = Number(customKInput.value);
-      const clamped = clampK(raw);
-      if (Number.isFinite(raw) && raw > MAX_K) {
-        showToast(`上限為 ${MAX_K} 條，已自動調整`);
-      }
-      customKInput.value = String(clamped);
-      state.k = clamped;
-      if (state.startLevel && state.target) runPathSearch();
-    };
-
-    selectK.addEventListener('change', (e) => {
-      if (e.target.value === 'custom') {
-        customKInput.hidden = false;
-        customKInput.value = String(state.k);
-        customKInput.focus();
-        customKInput.select();
-      } else {
-        customKInput.hidden = true;
-        state.k = clampK(e.target.value);
-        if (state.startLevel && state.target) runPathSearch();
-      }
-    });
-
-    customKInput.addEventListener('change', applyCustomK);
-    customKInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        applyCustomK();
-      }
+    // Page size selector (5, 10, 20, 30, 50, 100)
+    $('#select-page-size').addEventListener('change', (e) => {
+      state.pageSize = Number(e.target.value) || 50;
+      state.pages = { hop: 1, cost: 1 };
+      if (state.lastResults) renderCurrentResults();
     });
 
     // Settings drawer toggle
@@ -1841,13 +2242,13 @@
       state.weights = structuredClone(DEFAULT_WEIGHTS);
       writeWeightsToUI(state.weights);
       showToast('已重設為預設成本權重');
-      if (state.startLevel && state.target) runPathSearch();
+      if (hasValidSearchQuery()) runPathSearch();
     });
 
     // Live update weights
     $('#advanced-settings').addEventListener('change', () => {
       readWeightsFromUI();
-      if (state.startLevel && state.target) runPathSearch();
+      if (hasValidSearchQuery()) runPathSearch();
     });
 
     // Quick filters
@@ -1861,7 +2262,7 @@
       updateCounts();
       renderLevelsDirectory();
       renderEndingsDirectory();
-      if (state.startLevel && state.target) runPathSearch();
+      if (hasValidSearchQuery()) runPathSearch();
     };
 
     $('#chk-exclude-hell').addEventListener('change', syncFiltersAndRefresh);
@@ -1905,7 +2306,7 @@
       },
       onSelect: (item) => {
         setStartLevel(item.level);
-        if (state.target) runPathSearch();
+        if (hasValidSearchQuery()) runPathSearch();
       },
       onClear: () => {
         state.startLevel = null;
@@ -1964,11 +2365,47 @@
       onSelect: (item) => {
         if (item.type === 'ending') setTargetEnding(item.endingId);
         else setTargetLevel(item.level);
-        if (state.startLevel) runPathSearch();
+        if (hasValidSearchQuery()) runPathSearch();
       },
       onClear: () => {
         state.target = null;
         updateEndpointPills();
+        if (hasValidSearchQuery()) runPathSearch();
+      },
+    });
+
+    // Ordered Waypoints Combobox
+    const levelItemsForQuery = (q) =>
+      getVisibleLevels()
+        .filter((lv) => !q || `${lv.name} ${lv.sortKeyRaw} ${lv.category}`.toLowerCase().includes(q))
+        .map((lv) => ({
+          type: 'level',
+          level: lv.name,
+          title: lv.name,
+          sub: lv.note ? lv.note.slice(0, 52) : `分類：${lv.category}`,
+          tagsHtml: renderDangerBadgeHtml(lv.danger),
+        }));
+
+    setupCombobox({
+      inputEl: $('#ordered-input'),
+      dropdownEl: $('#ordered-dropdown'),
+      clearBtnEl: null,
+      getItems: levelItemsForQuery,
+      onSelect: (item) => {
+        $('#ordered-input').value = '';
+        addOrderedWaypoint(item.level);
+      },
+    });
+
+    // Unordered Waypoints Combobox
+    setupCombobox({
+      inputEl: $('#unordered-input'),
+      dropdownEl: $('#unordered-dropdown'),
+      clearBtnEl: null,
+      getItems: levelItemsForQuery,
+      onSelect: (item) => {
+        $('#unordered-input').value = '';
+        addUnorderedWaypoint(item.level);
       },
     });
 
@@ -2080,6 +2517,89 @@
         return;
       }
 
+      // Waypoint chip actions: move / delete ordered, delete unordered
+      const ordMove = e.target.closest('.js-ord-move');
+      if (ordMove) {
+        const idx = Number(ordMove.dataset.idx);
+        const dir = Number(ordMove.dataset.dir);
+        const next = idx + dir;
+        if (next >= 0 && next < state.orderedWaypoints.length) {
+          [state.orderedWaypoints[idx], state.orderedWaypoints[next]] = [
+            state.orderedWaypoints[next],
+            state.orderedWaypoints[idx],
+          ];
+          renderWaypointChips();
+          if (hasValidSearchQuery()) runPathSearch();
+        }
+        return;
+      }
+
+      const ordDel = e.target.closest('.js-ord-del');
+      if (ordDel) {
+        const idx = Number(ordDel.dataset.idx);
+        state.orderedWaypoints.splice(idx, 1);
+        renderWaypointChips();
+        if (hasValidSearchQuery()) runPathSearch();
+        return;
+      }
+
+      const unordDel = e.target.closest('.js-unord-del');
+      if (unordDel) {
+        const idx = Number(unordDel.dataset.idx);
+        state.unorderedWaypoints.splice(idx, 1);
+        renderWaypointChips();
+        if (hasValidSearchQuery()) runPathSearch();
+        return;
+      }
+
+      // Pagination button
+      const pageBtn = e.target.closest('.js-page-btn');
+      if (pageBtn && !pageBtn.disabled && state.lastResults) {
+        const listId = pageBtn.dataset.listId;
+        const nextPage = Number(pageBtn.dataset.page);
+        if (listId && Number.isFinite(nextPage)) {
+          state.pages[listId] = nextPage;
+          renderCurrentResults();
+          const summary = $('#results-container');
+          if (summary) summary.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        return;
+      }
+
+      // Progressive Load-More button (30 -> 50 -> 70 -> 100 -> 150 -> 200 -> 300 -> 400 -> 500)
+      const loadMoreBtn = e.target.closest('.js-load-more');
+      if (loadMoreBtn && state.kStepIdx < K_LADDER.length - 1) {
+        const prevK = getCurrentK();
+        state.kStepIdx++;
+        // If previous routes already filled at least one page, jump straight to the page where new routes begin
+        const jumpIdx = prevK >= state.pageSize ? prevK : null;
+        runPathSearch({ preserveLadder: true, jumpToIndex: jumpIdx });
+        if (jumpIdx !== null) {
+          const summary = $('#results-container');
+          if (summary) summary.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        return;
+      }
+
+      // Quick Add Ordered / Unordered Waypoint from directory or level node
+      const addOrdBtn = e.target.closest('.js-add-ordered');
+      if (addOrdBtn) {
+        const lvName = addOrdBtn.dataset.level;
+        addOrderedWaypoint(lvName);
+        switchTab('pathfinder');
+        showToast(`已加入依序必經：${lvName}`);
+        return;
+      }
+
+      const addUnordBtn = e.target.closest('.js-add-unordered');
+      if (addUnordBtn) {
+        const lvName = addUnordBtn.dataset.level;
+        addUnorderedWaypoint(lvName);
+        switchTab('pathfinder');
+        showToast(`已加入任意必經：${lvName}`);
+        return;
+      }
+
       // Quick Set Start
       const setStartBtn = e.target.closest('.js-set-start');
       if (setStartBtn) {
@@ -2088,7 +2608,7 @@
         switchTab('pathfinder');
         window.scrollTo({ top: 0, behavior: 'smooth' });
         showToast(`已設為起點：${lvName}`);
-        if (state.target) runPathSearch();
+        if (hasValidSearchQuery()) runPathSearch();
         return;
       }
 
@@ -2099,7 +2619,7 @@
         setTargetLevel(lvName);
         switchTab('pathfinder');
         window.scrollTo({ top: 0, behavior: 'smooth' });
-        if (state.startLevel) runPathSearch();
+        if (hasValidSearchQuery()) runPathSearch();
         return;
       }
 
@@ -2190,7 +2710,7 @@
         applyUrlParamsIfPresent();
       } else {
         showToast('已同步最新攻略資料庫');
-        if (state.startLevel && state.target) runPathSearch();
+        if (hasValidSearchQuery()) runPathSearch({ preserveLadder: true });
       }
     } catch (err) {
       statusDot.className = 'status-dot error';

@@ -92,20 +92,20 @@
           <div class="field-group">
             <label class="field-label" for="start-input">
               <span class="label-dot start"></span>
-              起點樓層
+              出發樓層（起點）
             </label>
             <div class="combobox" id="start-combobox">
               <input
                 id="start-input"
                 class="combobox-input"
                 type="text"
-                placeholder="輸入關鍵字搜尋起點樓層（例：Lv0、大廳、樞紐）"
+                placeholder="輸入關鍵字搜尋出發樓層（例：Lv0、大廳、樞紐）"
                 autocomplete="off"
                 spellcheck="false"
                 aria-expanded="false"
                 aria-controls="start-dropdown"
               />
-              <button class="combobox-clear" id="start-clear" type="button" title="清除起點" aria-label="清除起點" hidden>&times;</button>
+              <button class="combobox-clear" id="start-clear" type="button" title="清除出發樓層" aria-label="清除出發樓層" hidden>&times;</button>
               <div class="combobox-dropdown" id="start-dropdown" role="listbox" hidden></div>
             </div>
             <div class="selected-pill-row" id="start-selected-meta"></div>
@@ -113,7 +113,7 @@
 
           <!-- Swap Button -->
           <div class="swap-col">
-            <button id="btn-swap" class="swap-btn" type="button" title="對調起點與終點（目標為樓層時可用）" aria-label="對調起點與終點">
+            <button id="btn-swap" class="swap-btn" type="button" title="對調出發樓層與最終目標（目標為樓層時可用）" aria-label="對調出發樓層與最終目標">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
             </button>
           </div>
@@ -123,7 +123,7 @@
             <div class="label-row">
               <label class="field-label" for="target-input">
                 <span class="label-dot target"></span>
-                目標終點
+                最終目標（終點，選填）
               </label>
               <div class="target-type-pills" role="radiogroup" aria-label="終點類型篩選">
                 <button class="mini-pill active" data-target-filter="all" type="button">全部</button>
@@ -136,16 +136,69 @@
                 id="target-input"
                 class="combobox-input"
                 type="text"
-                placeholder="搜尋目標樓層或特定結局（例：安頓、Lv11、紅十字）"
+                placeholder="選填：搜尋目標樓層／結局；留空則走完必經樓層即結束"
                 autocomplete="off"
                 spellcheck="false"
                 aria-expanded="false"
                 aria-controls="target-dropdown"
               />
-              <button class="combobox-clear" id="target-clear" type="button" title="清除終點" aria-label="清除終點" hidden>&times;</button>
+              <button class="combobox-clear" id="target-clear" type="button" title="清除最終目標" aria-label="清除最終目標" hidden>&times;</button>
               <div class="combobox-dropdown" id="target-dropdown" role="listbox" hidden></div>
             </div>
             <div class="selected-pill-row" id="target-selected-meta"></div>
+          </div>
+        </div>
+
+        <!-- Waypoints Section: Ordered & Unordered Must-Visit -->
+        <div class="waypoints-grid">
+          <!-- Ordered Waypoints -->
+          <div class="waypoint-box">
+            <div class="label-row">
+              <label class="field-label" for="ordered-input">
+                <span class="label-dot ordered"></span>
+                依序必經（順序節點）
+              </label>
+              <span class="waypoint-hint">照順序依序經過，中間可插入其他樓層</span>
+            </div>
+            <div class="combobox" id="ordered-combobox">
+              <input
+                id="ordered-input"
+                class="combobox-input combobox-input-sm"
+                type="text"
+                placeholder="＋ 搜尋並加入依序必經樓層（例：Lv1、Lv4）"
+                autocomplete="off"
+                spellcheck="false"
+                aria-expanded="false"
+                aria-controls="ordered-dropdown"
+              />
+              <div class="combobox-dropdown" id="ordered-dropdown" role="listbox" hidden></div>
+            </div>
+            <div class="waypoint-chips" id="ordered-chips"></div>
+          </div>
+
+          <!-- Unordered Waypoints -->
+          <div class="waypoint-box">
+            <div class="label-row">
+              <label class="field-label" for="unordered-input">
+                <span class="label-dot unordered"></span>
+                任意必經（不限順序）
+              </label>
+              <span class="waypoint-hint">沿途須路過；若無終點則任選最後一點作結</span>
+            </div>
+            <div class="combobox" id="unordered-combobox">
+              <input
+                id="unordered-input"
+                class="combobox-input combobox-input-sm"
+                type="text"
+                placeholder="＋ 搜尋並加入任意必經樓層（上限 8 個）"
+                autocomplete="off"
+                spellcheck="false"
+                aria-expanded="false"
+                aria-controls="unordered-dropdown"
+              />
+              <div class="combobox-dropdown" id="unordered-dropdown" role="listbox" hidden></div>
+            </div>
+            <div class="waypoint-chips" id="unordered-chips"></div>
           </div>
         </div>
 
@@ -164,17 +217,16 @@
           </div>
 
           <div class="controls-right">
-            <label class="inline-select" title="最多推薦幾條不重複簡單路徑（上限 100 條）">
-              <span>推薦條數</span>
-              <select id="select-k">
-                <option value="3">前 3 條</option>
-                <option value="5">前 5 條</option>
-                <option value="10" selected>前 10 條</option>
-                <option value="20">前 20 條</option>
-                <option value="30">前 30 條</option>
-                <option value="custom">自訂 (1–100)</option>
+            <label class="inline-select" title="每頁顯示幾條路線，超出自動分頁">
+              <span>每頁顯示</span>
+              <select id="select-page-size">
+                <option value="5">5 條／頁</option>
+                <option value="10">10 條／頁</option>
+                <option value="20">20 條／頁</option>
+                <option value="30">30 條／頁</option>
+                <option value="50" selected>50 條／頁</option>
+                <option value="100">100 條／頁</option>
               </select>
-              <input id="input-k-custom" class="custom-k-input" type="number" min="1" max="100" step="1" value="30" hidden aria-label="自訂推薦條數（1 至 100）" />
             </label>
 
             <button id="btn-toggle-settings" class="btn btn-ghost" type="button" aria-expanded="false" aria-controls="advanced-settings">
