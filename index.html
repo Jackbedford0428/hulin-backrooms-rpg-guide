@@ -164,14 +164,17 @@
           </div>
 
           <div class="controls-right">
-            <label class="inline-select" title="最多推薦幾條不重複簡單路徑">
+            <label class="inline-select" title="最多推薦幾條不重複簡單路徑（上限 100 條）">
               <span>推薦條數</span>
               <select id="select-k">
                 <option value="3">前 3 條</option>
                 <option value="5">前 5 條</option>
-                <option value="8">前 8 條</option>
                 <option value="10" selected>前 10 條</option>
+                <option value="20">前 20 條</option>
+                <option value="30">前 30 條</option>
+                <option value="custom">自訂 (1–100)</option>
               </select>
+              <input id="input-k-custom" class="custom-k-input" type="number" min="1" max="100" step="1" value="30" hidden aria-label="自訂推薦條數（1 至 100）" />
             </label>
 
             <button id="btn-toggle-settings" class="btn btn-ghost" type="button" aria-expanded="false" aria-controls="advanced-settings">

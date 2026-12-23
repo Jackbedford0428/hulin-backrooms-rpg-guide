@@ -572,7 +572,16 @@
     };
   }
 
+  const MAX_K = 100;
+
+  function clampK(val) {
+    const n = Math.floor(Number(val));
+    if (!Number.isFinite(n) || n < 1) return 10;
+    return Math.min(MAX_K, n);
+  }
+
   function findKShortestPaths(db, startName, targetName, mode, K, filters, weights) {
+    const limitK = clampK(K);
     const { allowedNodes, adj } = buildSearchGraph(db, startName, targetName, filters, weights);
 
     if (!allowedNodes.has(startName) || !allowedNodes.has(targetName)) {
@@ -593,7 +602,7 @@
     const B = [];
     const seenCandidates = new Set([first.nodes.join('\u0001')]);
 
-    for (let k = 1; k < K; k++) {
+    for (let k = 1; k < limitK; k++) {
       const prevPath = A[k - 1];
 
       for (let i = 0; i < prevPath.nodes.length - 1; i++) {
@@ -1152,6 +1161,20 @@
     return lines.join('\n');
   }
 
+  function renderTimelineHtml(path, endingObj) {
+    let timelineHtml = '';
+    path.nodes.forEach((lvName, i) => {
+      timelineHtml += renderLevelNodeHtml(lvName, i, path.nodes.length);
+      if (i < path.steps.length) {
+        timelineHtml += renderStepTransitionHtml(path.steps[i], i);
+      }
+    });
+    if (endingObj) {
+      timelineHtml += renderTargetEndingFinaleHtml(endingObj);
+    }
+    return timelineHtml;
+  }
+
   function renderPathCardHtml(path, idx, endingObj, listId) {
     const rank = idx + 1;
     const maxDm = getDangerMeta(path.maxDangerLabel === '未標註' ? '' : path.maxDangerLabel);
@@ -1163,17 +1186,6 @@
         return `<span class="strip-node"><span class="strip-dot" style="background:${dm.dot}"></span>${escapeHtml(name)}</span>${arrow}`;
       })
       .join('');
-
-    let timelineHtml = '';
-    path.nodes.forEach((lvName, i) => {
-      timelineHtml += renderLevelNodeHtml(lvName, i, path.nodes.length);
-      if (i < path.steps.length) {
-        timelineHtml += renderStepTransitionHtml(path.steps[i], i);
-      }
-    });
-    if (endingObj) {
-      timelineHtml += renderTargetEndingFinaleHtml(endingObj);
-    }
 
     return `
       <article class="path-card ${rank === 1 ? 'rank-1' : ''}" data-list-id="${listId}" data-path-idx="${idx}">
@@ -1203,9 +1215,7 @@
             ${endingObj ? `<span class="strip-arrow">→</span>${renderEndingTypeBadgeHtml(endingObj.type, endingObj.name)}` : ''}
           </div>
         </div>
-        <div class="timeline" hidden>
-          ${timelineHtml}
-        </div>
+        <div class="timeline" hidden></div>
       </article>
     `;
   }
@@ -1782,10 +1792,40 @@
       });
     });
 
-    // K count
-    $('#select-k').addEventListener('change', (e) => {
-      state.k = Number(e.target.value) || 5;
+    // K count (presets + custom 1..100)
+    const selectK = $('#select-k');
+    const customKInput = $('#input-k-custom');
+
+    const applyCustomK = () => {
+      const raw = Number(customKInput.value);
+      const clamped = clampK(raw);
+      if (Number.isFinite(raw) && raw > MAX_K) {
+        showToast(`上限為 ${MAX_K} 條，已自動調整`);
+      }
+      customKInput.value = String(clamped);
+      state.k = clamped;
       if (state.startLevel && state.target) runPathSearch();
+    };
+
+    selectK.addEventListener('change', (e) => {
+      if (e.target.value === 'custom') {
+        customKInput.hidden = false;
+        customKInput.value = String(state.k);
+        customKInput.focus();
+        customKInput.select();
+      } else {
+        customKInput.hidden = true;
+        state.k = clampK(e.target.value);
+        if (state.startLevel && state.target) runPathSearch();
+      }
+    });
+
+    customKInput.addEventListener('change', applyCustomK);
+    customKInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        applyCustomK();
+      }
     });
 
     // Settings drawer toggle
@@ -1948,6 +1988,15 @@
       const timeline = card.querySelector('.timeline');
       if (!timeline) return;
       const opening = timeline.hidden;
+      if (opening && timeline.dataset.rendered !== 'true' && state.lastResults) {
+        const listId = card.dataset.listId;
+        const idx = Number(card.dataset.pathIdx);
+        const path = state.lastResults[listId]?.[idx];
+        if (path) {
+          timeline.innerHTML = renderTimelineHtml(path, state.lastResults.endingObj);
+          timeline.dataset.rendered = 'true';
+        }
+      }
       timeline.hidden = !opening;
       card.classList.toggle('open', opening);
       const summary = card.querySelector('.path-card-summary');

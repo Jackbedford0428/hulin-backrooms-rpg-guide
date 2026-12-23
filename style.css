@@ -809,6 +809,24 @@ code,
   cursor: pointer;
 }
 
+.custom-k-input {
+  width: 68px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--accent-border);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.85rem;
+  text-align: right;
+}
+
+.custom-k-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
 /* Quick Filter Chips */
 .quick-filters {
   display: flex;
