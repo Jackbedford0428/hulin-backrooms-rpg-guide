@@ -77,6 +77,7 @@
       excludeExtreme: false,
       excludeRandom: false,
       verifiedOnly: false,
+      noRevisit: false,
     },
     weights: structuredClone(DEFAULT_WEIGHTS),
     lastResults: null,
@@ -704,7 +705,7 @@
     if (!Number.isFinite(h[startState])) return [];
 
     // Step 2: Best-First A* K-Shortest Enumeration using exact admissible heuristic h
-    const simpleNodesOnly = M === 0 && P === 0;
+    const simpleNodesOnly = Boolean(filters.noRevisit) || (M === 0 && P === 0);
     const open = new MinHeap();
     open.push({ s: startState, tr: null, g: 0, f: h[startState], prev: null });
 
@@ -1032,7 +1033,39 @@
     }
   }
 
+  function removeFromWaypoints(levelName) {
+    let removed = false;
+    const oi = state.orderedWaypoints.indexOf(levelName);
+    if (oi !== -1) {
+      state.orderedWaypoints.splice(oi, 1);
+      removed = true;
+    }
+    const ui = state.unorderedWaypoints.indexOf(levelName);
+    if (ui !== -1) {
+      state.unorderedWaypoints.splice(ui, 1);
+      removed = true;
+    }
+    if (removed) renderWaypointChips();
+    return removed;
+  }
+
   function addOrderedWaypoint(levelName) {
+    if (levelName === state.startLevel) {
+      showToast(`「${levelName}」已是出發樓層（起點），不須重複加入`);
+      return false;
+    }
+    if (state.target && state.target.level === levelName) {
+      showToast(`「${levelName}」已是最終目標樓層，不須重複加入`);
+      return false;
+    }
+    if (state.orderedWaypoints.includes(levelName)) {
+      showToast(`「${levelName}」已在依序必經清單中`);
+      return false;
+    }
+    if (state.unorderedWaypoints.includes(levelName)) {
+      showToast(`「${levelName}」已在任意必經清單中，請先移除再改放依序必經`);
+      return false;
+    }
     if (state.orderedWaypoints.length >= MAX_ORDERED) {
       showToast(`依序必經樓層最多可設定 ${MAX_ORDERED} 個`);
       return false;
@@ -1044,6 +1077,18 @@
   }
 
   function addUnorderedWaypoint(levelName) {
+    if (levelName === state.startLevel) {
+      showToast(`「${levelName}」已是出發樓層（起點），不須重複加入`);
+      return false;
+    }
+    if (state.target && state.target.level === levelName) {
+      showToast(`「${levelName}」已是最終目標樓層，不須重複加入`);
+      return false;
+    }
+    if (state.orderedWaypoints.includes(levelName)) {
+      showToast(`「${levelName}」已在依序必經清單中，請先移除再改放任意必經`);
+      return false;
+    }
     if (state.unorderedWaypoints.includes(levelName)) {
       showToast(`「${levelName}」已在任意必經清單中`);
       return false;
@@ -1058,30 +1103,75 @@
     return true;
   }
 
-  function setStartLevel(levelName) {
+  function setStartLevel(levelName, silent = false) {
     state.startLevel = levelName;
     const input = $('#start-input');
     input.value = levelName || '';
     $('#start-clear').hidden = !levelName;
+
+    if (levelName) {
+      const removedWp = removeFromWaypoints(levelName);
+      let clearedTarget = false;
+      if (state.target && state.target.type === 'level' && state.target.level === levelName) {
+        state.target = null;
+        $('#target-input').value = '';
+        $('#target-clear').hidden = true;
+        clearedTarget = true;
+      }
+      if (!silent && (removedWp || clearedTarget)) {
+        const notes = [];
+        if (removedWp) notes.push('必經清單');
+        if (clearedTarget) notes.push('最終目標');
+        showToast(`已設為出發樓層，並移除重複的${notes.join('與')}`);
+      }
+    }
     updateEndpointPills();
+    return true;
   }
 
-  function setTargetLevel(levelName) {
+  function setTargetLevel(levelName, silent = false) {
+    if (levelName && levelName === state.startLevel) {
+      if (!silent) showToast(`「${levelName}」已是出發樓層（起點），終點不可重複`);
+      // Restore previous target display in input
+      if (state.target) {
+        if (state.target.type === 'level') $('#target-input').value = state.target.level;
+        else {
+          const end = state.db.endingsById.get(state.target.endingId);
+          $('#target-input').value = end ? `[${end.type}] ${end.name}（${end.level}）` : '';
+        }
+      } else {
+        $('#target-input').value = '';
+        $('#target-clear').hidden = true;
+      }
+      return false;
+    }
     state.target = levelName ? { type: 'level', level: levelName } : null;
     const input = $('#target-input');
     input.value = levelName || '';
     $('#target-clear').hidden = !levelName;
+    if (levelName) {
+      const removedWp = removeFromWaypoints(levelName);
+      if (!silent && removedWp) {
+        showToast(`已設為最終目標，並從必經清單移除重複的「${levelName}」`);
+      }
+    }
     updateEndpointPills();
+    return true;
   }
 
-  function setTargetEnding(endingId) {
+  function setTargetEnding(endingId, silent = false) {
     const end = state.db.endingsById.get(endingId);
-    if (!end) return;
+    if (!end) return false;
     state.target = { type: 'ending', endingId: end.id, level: end.level };
     const input = $('#target-input');
     input.value = `[${end.type}] ${end.name}（${end.level}）`;
     $('#target-clear').hidden = false;
+    const removedWp = removeFromWaypoints(end.level);
+    if (!silent && removedWp) {
+      showToast(`已設為目標結局，並從必經清單移除重複樓層「${end.level}」`);
+    }
     updateEndpointPills();
+    return true;
   }
 
   // ========================================================================
@@ -1517,6 +1607,7 @@
   function renderNoPathBox(startName, routeDesc) {
     const hints = [];
     if (state.filters.verifiedOnly) hints.push('關閉「僅限已實測路徑」（目前多數路線仍在逐步實測校對中）');
+    if (state.filters.noRevisit) hints.push('關閉「全程不重複樓層（無折返）」（部分子層須先折返中轉樓層才能前往下一站）');
     if (state.filters.excludeRandom) hints.push('關閉「排除隨機結果」');
     if (state.filters.excludeExtreme) hints.push('關閉「避開極度危險」');
     if (state.filters.excludeHell) hints.push('若必經純陰間樓層，可嘗試取消「屏蔽純陰間樓層」');
@@ -2098,31 +2189,44 @@
       }
 
       if (start && state.db.levelsByName.has(start)) {
-        setStartLevel(start);
+        setStartLevel(start, true);
       } else if (state.db.levelsByName.has('Lv0 大廳')) {
-        setStartLevel('Lv0 大廳');
+        setStartLevel('Lv0 大廳', true);
       }
-
-      if (ordParam) {
-        state.orderedWaypoints = ordParam
-          .split('|')
-          .filter((n) => state.db.levelsByName.has(n))
-          .slice(0, MAX_ORDERED);
-      }
-      if (unordParam) {
-        state.unorderedWaypoints = Array.from(
-          new Set(unordParam.split('|').filter((n) => state.db.levelsByName.has(n)))
-        ).slice(0, MAX_UNORDERED);
-      }
-      renderWaypointChips();
 
       if (target) {
         if (type === 'ending' && state.db.endingsById.has(target)) {
-          setTargetEnding(target);
+          setTargetEnding(target, true);
         } else if (state.db.levelsByName.has(target)) {
-          setTargetLevel(target);
+          setTargetLevel(target, true);
         }
       }
+
+      const used = new Set([
+        ...(state.startLevel ? [state.startLevel] : []),
+        ...(state.target ? [state.target.level] : []),
+      ]);
+      if (ordParam) {
+        const cleanOrd = [];
+        for (const n of ordParam.split('|')) {
+          if (state.db.levelsByName.has(n) && !used.has(n) && cleanOrd.length < MAX_ORDERED) {
+            cleanOrd.push(n);
+            used.add(n);
+          }
+        }
+        state.orderedWaypoints = cleanOrd;
+      }
+      if (unordParam) {
+        const cleanUnord = [];
+        for (const n of unordParam.split('|')) {
+          if (state.db.levelsByName.has(n) && !used.has(n) && cleanUnord.length < MAX_UNORDERED) {
+            cleanUnord.push(n);
+            used.add(n);
+          }
+        }
+        state.unorderedWaypoints = cleanUnord;
+      }
+      renderWaypointChips();
 
       if (hasValidSearchQuery()) {
         runPathSearch();
@@ -2260,6 +2364,7 @@
       state.filters.excludeExtreme = $('#chk-exclude-extreme').checked;
       state.filters.excludeRandom = $('#chk-exclude-random').checked;
       state.filters.verifiedOnly = $('#chk-verified-only').checked;
+      state.filters.noRevisit = $('#chk-no-revisit').checked;
 
       // Refresh header/tab counts and directory views to reflect hell shielding
       updateCounts();
@@ -2272,6 +2377,7 @@
     $('#chk-exclude-extreme').addEventListener('change', syncFiltersAndRefresh);
     $('#chk-exclude-random').addEventListener('change', syncFiltersAndRefresh);
     $('#chk-verified-only').addEventListener('change', syncFiltersAndRefresh);
+    $('#chk-no-revisit').addEventListener('change', syncFiltersAndRefresh);
 
     // Search & Swap buttons
     $('#btn-search').addEventListener('click', runPathSearch);
@@ -2279,8 +2385,9 @@
       if (!state.startLevel || !state.target || state.target.type !== 'level') return;
       const oldStart = state.startLevel;
       const oldTarget = state.target.level;
-      setStartLevel(oldTarget);
-      setTargetLevel(oldStart);
+      state.target = null;
+      setStartLevel(oldTarget, true);
+      setTargetLevel(oldStart, true);
       runPathSearch();
     });
 
@@ -2348,6 +2455,7 @@
         if (wantLevels) {
           getVisibleLevels()
             .filter((lv) => {
+              if (lv.name === state.startLevel) return false;
               if (!q) return true;
               return `${lv.name} ${lv.sortKeyRaw} ${lv.category}`.toLowerCase().includes(q);
             })
@@ -2366,9 +2474,8 @@
         return items;
       },
       onSelect: (item) => {
-        if (item.type === 'ending') setTargetEnding(item.endingId);
-        else setTargetLevel(item.level);
-        if (hasValidSearchQuery()) runPathSearch();
+        const ok = item.type === 'ending' ? setTargetEnding(item.endingId) : setTargetLevel(item.level);
+        if (ok && hasValidSearchQuery()) runPathSearch();
       },
       onClear: () => {
         state.target = null;
@@ -2377,9 +2484,16 @@
       },
     });
 
-    // Ordered Waypoints Combobox
-    const levelItemsForQuery = (q) =>
-      getVisibleLevels()
+    // Ordered & Unordered Waypoints Comboboxes (exclude already-assigned start/target/waypoints)
+    const levelItemsForWaypointQuery = (q) => {
+      const used = new Set([
+        ...(state.startLevel ? [state.startLevel] : []),
+        ...(state.target ? [state.target.level] : []),
+        ...state.orderedWaypoints,
+        ...state.unorderedWaypoints,
+      ]);
+      return getVisibleLevels()
+        .filter((lv) => !used.has(lv.name))
         .filter((lv) => !q || `${lv.name} ${lv.sortKeyRaw} ${lv.category}`.toLowerCase().includes(q))
         .map((lv) => ({
           type: 'level',
@@ -2388,24 +2502,24 @@
           sub: lv.note ? lv.note.slice(0, 52) : `分類：${lv.category}`,
           tagsHtml: renderDangerBadgeHtml(lv.danger),
         }));
+    };
 
     setupCombobox({
       inputEl: $('#ordered-input'),
       dropdownEl: $('#ordered-dropdown'),
       clearBtnEl: null,
-      getItems: levelItemsForQuery,
+      getItems: levelItemsForWaypointQuery,
       onSelect: (item) => {
         $('#ordered-input').value = '';
         addOrderedWaypoint(item.level);
       },
     });
 
-    // Unordered Waypoints Combobox
     setupCombobox({
       inputEl: $('#unordered-input'),
       dropdownEl: $('#unordered-dropdown'),
       clearBtnEl: null,
-      getItems: levelItemsForQuery,
+      getItems: levelItemsForWaypointQuery,
       onSelect: (item) => {
         $('#unordered-input').value = '';
         addUnorderedWaypoint(item.level);
@@ -2619,10 +2733,11 @@
       const setTargetBtn = e.target.closest('.js-set-target');
       if (setTargetBtn) {
         const lvName = setTargetBtn.dataset.level;
-        setTargetLevel(lvName);
-        switchTab('pathfinder');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        if (hasValidSearchQuery()) runPathSearch();
+        if (setTargetLevel(lvName)) {
+          switchTab('pathfinder');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          if (hasValidSearchQuery()) runPathSearch();
+        }
         return;
       }
 
