@@ -674,6 +674,35 @@ code,
 .waypoint-chip.ordered {
   border-color: color-mix(in srgb, var(--info) 45%, transparent);
   background: var(--info-soft);
+  cursor: grab;
+  user-select: none;
+  position: relative;
+  transition: transform 0.12s ease, opacity 0.12s ease, box-shadow 0.12s ease;
+}
+
+.waypoint-chip.ordered:active {
+  cursor: grabbing;
+}
+
+.waypoint-chip.ordered.dragging {
+  opacity: 0.42;
+  transform: scale(0.96);
+}
+
+.waypoint-chip.ordered.drag-over-before {
+  box-shadow: -3px 0 0 0 var(--accent);
+}
+
+.waypoint-chip.ordered.drag-over-after {
+  box-shadow: 3px 0 0 0 var(--accent);
+}
+
+.drag-grip {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  letter-spacing: -2px;
+  margin-right: 1px;
+  line-height: 1;
 }
 
 .waypoint-chip.unordered {

@@ -1006,7 +1006,8 @@
       ordEl.innerHTML = state.orderedWaypoints
         .map(
           (lvName, i) => `
-        <span class="waypoint-chip ordered">
+        <span class="waypoint-chip ordered" draggable="true" data-idx="${i}" title="可拖曳調整前後順序">
+          <span class="drag-grip" aria-hidden="true">⋮⋮</span>
           <span class="waypoint-order-num">${i + 1}</span>
           <span>${escapeHtml(lvName)}</span>
           <button type="button" class="chip-act-btn js-ord-move" data-idx="${i}" data-dir="-1" title="往前移" ${i === 0 ? 'disabled' : ''}>←</button>
@@ -2524,6 +2525,81 @@
         $('#unordered-input').value = '';
         addUnorderedWaypoint(item.level);
       },
+    });
+
+    // Drag-and-drop reordering for Ordered Waypoints (#ordered-chips)
+    const ordChipsEl = $('#ordered-chips');
+    let dragFromIdx = -1;
+    let dropTargetIdx = -1;
+    let dropBefore = true;
+
+    const clearDragIndicators = () => {
+      ordChipsEl
+        .querySelectorAll('.drag-over-before, .drag-over-after, .dragging')
+        .forEach((el) => el.classList.remove('drag-over-before', 'drag-over-after', 'dragging'));
+    };
+
+    ordChipsEl.addEventListener('dragstart', (e) => {
+      const chip = e.target.closest('.waypoint-chip.ordered');
+      if (!chip || e.target.closest('button')) {
+        e.preventDefault();
+        return;
+      }
+      dragFromIdx = Number(chip.dataset.idx);
+      chip.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(dragFromIdx));
+    });
+
+    ordChipsEl.addEventListener('dragover', (e) => {
+      if (dragFromIdx < 0) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+
+      const chip = e.target.closest('.waypoint-chip.ordered');
+      ordChipsEl
+        .querySelectorAll('.drag-over-before, .drag-over-after')
+        .forEach((el) => el.classList.remove('drag-over-before', 'drag-over-after'));
+
+      if (chip) {
+        const idx = Number(chip.dataset.idx);
+        if (idx === dragFromIdx) {
+          dropTargetIdx = -1;
+          return;
+        }
+        const rect = chip.getBoundingClientRect();
+        dropBefore = e.clientX < rect.left + rect.width / 2;
+        dropTargetIdx = idx;
+        chip.classList.add(dropBefore ? 'drag-over-before' : 'drag-over-after');
+      } else {
+        // Hovering trailing space: drop at the end
+        dropTargetIdx = state.orderedWaypoints.length - 1;
+        dropBefore = false;
+      }
+    });
+
+    ordChipsEl.addEventListener('drop', (e) => {
+      if (dragFromIdx < 0) return;
+      e.preventDefault();
+      if (dropTargetIdx >= 0 && dropTargetIdx < state.orderedWaypoints.length) {
+        let insertIdx = dropBefore ? dropTargetIdx : dropTargetIdx + 1;
+        const [moved] = state.orderedWaypoints.splice(dragFromIdx, 1);
+        if (dragFromIdx < insertIdx) insertIdx--;
+        state.orderedWaypoints.splice(insertIdx, 0, moved);
+        if (insertIdx !== dragFromIdx) {
+          renderWaypointChips();
+          if (hasValidSearchQuery()) runPathSearch();
+        }
+      }
+      clearDragIndicators();
+      dragFromIdx = -1;
+      dropTargetIdx = -1;
+    });
+
+    ordChipsEl.addEventListener('dragend', () => {
+      clearDragIndicators();
+      dragFromIdx = -1;
+      dropTargetIdx = -1;
     });
 
     // Directory Filters
