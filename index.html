@@ -158,8 +158,9 @@
                 <span class="label-dot ordered"></span>
                 依序必經（順序節點）
               </label>
-              <span class="waypoint-hint">可拖曳調整順序，或拖拉至終點／任意必經</span>
+              <button id="btn-clear-ordered" class="clear-link-btn" type="button" disabled title="清除所有依序必經樓層">清除全部</button>
             </div>
+            <span class="waypoint-hint">可拖曳調整順序，或拖拉至終點／任意必經</span>
             <div class="combobox" id="ordered-combobox">
               <input
                 id="ordered-input"
@@ -183,8 +184,9 @@
                 <span class="label-dot unordered"></span>
                 任意必經（不限順序）
               </label>
-              <span class="waypoint-hint">順序不限，可拖拉至終點／依序必經</span>
+              <button id="btn-clear-unordered" class="clear-link-btn" type="button" disabled title="清除所有任意必經樓層">清除全部</button>
             </div>
+            <span class="waypoint-hint">順序不限，可拖拉至終點／依序必經</span>
             <div class="combobox" id="unordered-combobox">
               <input
                 id="unordered-input"
@@ -232,6 +234,10 @@
             <button id="btn-toggle-settings" class="btn btn-ghost" type="button" aria-expanded="false" aria-controls="advanced-settings">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
               <span>成本權重與篩選</span>
+            </button>
+
+            <button id="btn-clear-all" class="btn btn-ghost btn-danger-ghost" type="button" disabled title="清除最終目標、依序必經與任意必經（保留起點）">
+              清除終點與必經
             </button>
 
             <button id="btn-search" class="btn btn-primary" type="button">

@@ -649,6 +649,42 @@ code,
 .waypoint-hint {
   font-size: 0.73rem;
   color: var(--text-muted);
+  margin-top: -3px;
+}
+
+.clear-link-btn {
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.clear-link-btn:hover:not(:disabled) {
+  color: var(--danger-extreme);
+  border-color: color-mix(in srgb, var(--danger-extreme) 45%, transparent);
+  background: var(--danger-extreme-bg);
+}
+
+.clear-link-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.btn-danger-ghost:hover:not(:disabled) {
+  color: var(--danger-extreme);
+  border-color: color-mix(in srgb, var(--danger-extreme) 45%, transparent);
+  background: var(--danger-extreme-bg);
+}
+
+.btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 
 .waypoint-chips {

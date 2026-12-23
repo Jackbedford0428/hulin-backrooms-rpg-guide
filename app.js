@@ -995,6 +995,40 @@
     }
 
     swapBtn.disabled = !(state.startLevel && state.target && state.target.type === 'level');
+    updateClearButtonsState();
+  }
+
+  function updateClearButtonsState() {
+    const btnOrd = $('#btn-clear-ordered');
+    const btnUnord = $('#btn-clear-unordered');
+    const btnAll = $('#btn-clear-all');
+    if (btnOrd) btnOrd.disabled = state.orderedWaypoints.length === 0;
+    if (btnUnord) btnUnord.disabled = state.unorderedWaypoints.length === 0;
+    if (btnAll) {
+      btnAll.disabled =
+        !state.target &&
+        state.orderedWaypoints.length === 0 &&
+        state.unorderedWaypoints.length === 0;
+    }
+  }
+
+  function resetResultsToEmptyHero() {
+    state.lastResults = null;
+    state.kStepIdx = 0;
+    state.pages = { hop: 1, cost: 1 };
+    const container = $('#results-container');
+    if (container) {
+      container.innerHTML = `
+        <div class="empty-hero">
+          <div class="empty-hero-icon" aria-hidden="true">⌘</div>
+          <h3>選擇起點與目標以計算最佳後室路線</h3>
+          <p>支援查詢至任意樓層或特定結局。點擊路徑中的任意樓層節點可展開該層詳情與收錄結局。</p>
+          <div class="quick-examples" id="quick-examples"></div>
+        </div>
+      `;
+      renderQuickExamples();
+    }
+    syncUrlParams();
   }
 
   function renderWaypointChips() {
@@ -1034,6 +1068,7 @@
         )
         .join('');
     }
+    updateClearButtonsState();
   }
 
   function removeFromWaypoints(levelName) {
@@ -2382,6 +2417,35 @@
     $('#chk-verified-only').addEventListener('change', syncFiltersAndRefresh);
     $('#chk-no-revisit').addEventListener('change', syncFiltersAndRefresh);
 
+    // Clear buttons: Ordered / Unordered / Clear Target & Waypoints (keeps Start)
+    $('#btn-clear-ordered').addEventListener('click', () => {
+      if (state.orderedWaypoints.length === 0) return;
+      state.orderedWaypoints = [];
+      renderWaypointChips();
+      showToast('已清除所有依序必經樓層');
+      if (hasValidSearchQuery()) runPathSearch();
+      else resetResultsToEmptyHero();
+    });
+
+    $('#btn-clear-unordered').addEventListener('click', () => {
+      if (state.unorderedWaypoints.length === 0) return;
+      state.unorderedWaypoints = [];
+      renderWaypointChips();
+      showToast('已清除所有任意必經樓層');
+      if (hasValidSearchQuery()) runPathSearch();
+      else resetResultsToEmptyHero();
+    });
+
+    $('#btn-clear-all').addEventListener('click', () => {
+      if (!state.target && state.orderedWaypoints.length === 0 && state.unorderedWaypoints.length === 0) return;
+      state.orderedWaypoints = [];
+      state.unorderedWaypoints = [];
+      setTargetLevel(null, true);
+      renderWaypointChips();
+      resetResultsToEmptyHero();
+      showToast('已清除終點與所有必經樓層（已保留起點）');
+    });
+
     // Search & Swap buttons
     $('#btn-search').addEventListener('click', runPathSearch);
     $('#btn-swap').addEventListener('click', () => {
@@ -2917,6 +2981,7 @@
         state.orderedWaypoints.splice(idx, 1);
         renderWaypointChips();
         if (hasValidSearchQuery()) runPathSearch();
+        else resetResultsToEmptyHero();
         return;
       }
 
@@ -2926,6 +2991,7 @@
         state.unorderedWaypoints.splice(idx, 1);
         renderWaypointChips();
         if (hasValidSearchQuery()) runPathSearch();
+        else resetResultsToEmptyHero();
         return;
       }
 
