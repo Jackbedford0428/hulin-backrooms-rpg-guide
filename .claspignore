@@ -1,0 +1,3 @@
+# 排除舊版封存腳本，避免覆蓋或撞到 onEdit
+deprecated/**
+**/*.md
