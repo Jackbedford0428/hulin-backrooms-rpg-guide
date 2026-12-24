@@ -1,94 +1,61 @@
 /**
- * 共用設定、公式產生器與欄號工具函式
+ * 共用設定與欄號工具函式
+ * （所有排序碼、滿進度、跳轉與 Wiki 超連結公式皆集中於第 1 列表頭陣列公式，Apps Script 不再覆寫公式欄）
  */
 
 const HEADER_ROWS = 1; // 若表頭在第 2 列，請改成 2
 
-// 動態產生公式（Levels: A=SortKey, B=Level, H=MaxSteps）
-const buildLevelsSortKeyFormula = (row) =>
-  `=IF(B${row}="", "", IFERROR(VALUE(REGEXEXTRACT(B${row}, "^Lv\\s*(-?\\d+(?:\\.\\d*)?)")), ""))`;
-const buildEndingTypeLinkFormula = (colLetter, row, endingsGid) =>
-  `=IF($B${row}="", "", IFNA(HYPERLINK("#gid=${endingsGid}&range=D" & MATCH(1, INDEX((Endings!$B:$B=$B${row})*(LEFT(Endings!$F:$F, LEN(${colLetter}$1))=${colLetter}$1),0), 0), "✓"), ""))`;
-const buildCharExclusiveLinkFormula = (row, endingsGid) =>
-  `=IF($B${row}="", "", IFNA(HYPERLINK("#gid=${endingsGid}&range=D" & MATCH(1, INDEX((Endings!$B:$B=$B${row})*(Endings!$G:$G<>""),0), 0), "✓"), ""))`;
-const buildSortKeyFormula = (colLetter, row) =>
-  `=IF($${colLetter}${row}="", "", XLOOKUP($${colLetter}${row}, Levels!$B$2:$B, Levels!$A$2:$A, ""))`;
-const buildMaxStepsFormula = (row) =>
-  `=IF($B${row}="", "", XLOOKUP($B${row}, Levels!$B$2:$B, Levels!$H$2:$H, ""))`;
-const buildLevelLinkFormula = (colLetter, row, levelsGid) =>
-  `=IF(${colLetter}${row}="", "", IFNA(HYPERLINK("#gid=${levelsGid}&range=B" & MATCH(${colLetter}${row}, Levels!$B:$B, 0), "➦")))`;
-
-// 各分頁的欄位對照設定（供 onEdit 自動化邏輯與清空時還原公式／核取方塊使用）
+// 各分頁的欄位對照設定（供 onEdit 與維護工具使用）
 const SHEET_CONFIG = {
   Levels: {
-    sortKeyCol: col('A'),
-    levelCol: col('B'), // 樓層名稱 Level
-    verifiedCol: col('C'), // 實測校對 Verified
+    levelCol: col('B'), // 樓層名稱 Level（含 Fandom Wiki 超連結）
     countCol: col('D'),
     plusCol: col('E'),
     minusCol: col('F'),
-    categoryCol: col('G'), // 分類 Category
-    dangerCol: col('I'), // 危險度 Danger
-    stabilityCol: col('J'), // 穩定度 Stability
-    lastCol: col('S'), // 整列刪除重建的結尾欄（僅在涵蓋 A:S 全清空時觸發還原）
+    wikiUrlCol: col('T'), // 備註 (S) 右邊的純文字 Wiki URL 欄（可隱藏，由維護工具同步）
     checkboxCols: cols('C', 'E', 'F'), // 所有 checkbox 欄（Verified、+、-）
-    // 排序碼公式欄：保留並還原
-    levelsSortKeyCol: col('A'),
-    // 結局連動超連結公式欄：保留並還原（L–Q 為結局種類、R 為角色專屬）
-    endingTypeLinkCols: cols('L', 'M', 'N', 'O', 'P', 'Q'),
-    charExclusiveLinkCol: col('R'),
+    // 填完 B 欄樓層後，若為空則自動補預設值（依相鄰群組排列以減少寫入次數）
+    defaultGroups: [
+      { startCol: col('D'), values: [0] },
+      { startCol: col('G'), values: ['一般'] },
+      { startCol: col('I'), values: ['普通', '普通'] }, // I=危險度, J=穩定度
+    ],
   },
   Edges: {
-    sortKeyCol: col('A'),
-    levelCol: col('B'), // 起點 From
-    toCol: col('E'), // 終點 To
-    verifiedCol: col('G'), // 實測校對 Verified
-    countCol: col('H'),
-    plusCol: col('I'),
-    minusCol: col('J'),
-    maxStepsCol: col('K'), // 公式欄：保留並還原
-    stageCol: col('L'), // 階段 Stage
-    conditionCol: col('P'),
-    outcomeCol: col('Q'),
-    clearTriggerCols: cols('A', 'B'), // 清空時觸發整列自動清除的判斷欄
-    checkboxCols: cols('G', 'I', 'J'), // 所有 checkbox 欄（Verified、+、-）
-    // 排序碼公式欄：保留並還原
-    sortKeyCols: [
-      { col: col('A'), targetColLetter: 'B' },
-      { col: col('D'), targetColLetter: 'E' },
+    levelCol: col('B'), // 起點 From（清空時觸發整列自動清除）
+    toCol: col('F'), // 終點 To（不可與起點相同）
+    countCol: col('J'),
+    plusCol: col('K'),
+    minusCol: col('L'),
+    clearOnLevelEmpty: true, // 清空 B 欄時自動清除該列可清資料欄並重置 checkbox
+    checkboxCols: cols('I', 'K', 'L'), // 所有 checkbox 欄（Verified、+、-）
+    // 僅列出純資料欄，完全避開表頭陣列公式欄（A、C、D、E、G、H、M）與 checkbox 欄（I、K、L）
+    clearCols: cols('B', 'F', 'J', 'N', 'O', 'P', 'Q', 'R', 'S', 'T'),
+    defaultGroups: [
+      { startCol: col('J'), values: [0] },
+      { startCol: col('N'), values: ['途中'] },
+      { startCol: col('R'), values: ['無', '必定'] }, // R=檢定/條件, S=結果分支
     ],
-    // 超連結公式欄：保留並還原
-    linkCols: [
-      { col: col('C'), targetColLetter: 'B' },
-      { col: col('F'), targetColLetter: 'E' },
-    ],
-    // 排除 A & D欄 (SortKey)、C & F欄 (Cell link)、G欄 (checkbox: Verified)、I & J欄 (checkbox: +, -)、K欄 (MaxSteps 公式)
-    clearCols: cols('B', 'E', 'H', 'L', 'M', 'N', 'O', 'P', 'Q', 'R'),
   },
   Endings: {
-    sortKeyCol: col('A'),
-    levelCol: col('B'), // 樓層 Level
-    verifiedCol: col('E'), // 實測校對 Verified
-    countCol: col('H'),
-    plusCol: col('I'),
-    minusCol: col('J'),
-    maxStepsCol: col('K'), // 公式欄：保留並還原
-    stageCol: col('L'), // 階段 Stage
-    conditionCol: col('P'),
-    outcomeCol: col('Q'),
-    clearTriggerCols: cols('A', 'B'), // 清空時觸發整列自動清除的判斷欄
-    checkboxCols: cols('E', 'I', 'J'), // 所有 checkbox 欄（Verified、+、-）
-    // 排序碼公式欄：保留並還原
-    sortKeyCols: [{ col: col('A'), targetColLetter: 'B' }],
-    // 超連結公式欄：保留並還原
-    linkCols: [{ col: col('C'), targetColLetter: 'B' }],
-    // 排除 A欄 (SortKey)、C欄 (Cell link)、E欄 (checkbox: Verified)、I & J欄 (checkbox: +, -)、K欄 (MaxSteps 公式)
-    clearCols: cols('B', 'D', 'F', 'G', 'H', 'L', 'M', 'N', 'O', 'P', 'Q', 'R'),
+    levelCol: col('B'), // 樓層 Level（清空時觸發整列自動清除）
+    countCol: col('I'),
+    plusCol: col('J'),
+    minusCol: col('K'),
+    clearOnLevelEmpty: true, // 清空 B 欄時自動清除該列可清資料欄並重置 checkbox
+    checkboxCols: cols('F', 'J', 'K'), // 所有 checkbox 欄（Verified、+、-）
+    // 僅列出純資料欄，完全避開表頭陣列公式欄（A、C、D、L）與 checkbox 欄（F、J、K）
+    clearCols: cols('B', 'E', 'G', 'H', 'I', 'M', 'N', 'O', 'P', 'Q', 'R', 'S'),
+    defaultGroups: [
+      { startCol: col('I'), values: [0] },
+      { startCol: col('M'), values: ['途中'] },
+      { startCol: col('Q'), values: ['無', '必定'] }, // Q=檢定/條件, R=結果分支
+    ],
   },
 };
 
 // =================================================
-// 以下為欄號工具函式（使用 function 宣告以支援 Hoisting）
+// 以下為欄號與範圍工具函式（使用 function 宣告以支援 Hoisting）
 // =================================================
 
 // 欄號與字母雙向轉換（支援 A–Z 與 AA、AB... 任意欄位）
@@ -120,16 +87,51 @@ function cols(...letters) {
   return letters.map(letterToCol);
 }
 
-// 合併相鄰欄號，供批次 RangeList 使用
-function groupContiguousCols(colNums) {
+// 合併相鄰整數（欄號或列號）成區間陣列 [[start, end], ...]
+function groupContiguousNums(nums) {
+  if (!nums || nums.length === 0) return [];
+  const sorted = [...nums].sort((a, b) => a - b);
   const ranges = [];
-  for (const c of colNums) {
+  for (const n of sorted) {
     const last = ranges[ranges.length - 1];
-    if (last && c === last[1] + 1) {
-      last[1] = c;
+    if (last && n <= last[1] + 1) {
+      if (n > last[1]) last[1] = n;
     } else {
-      ranges.push([c, c]);
+      ranges.push([n, n]);
     }
   }
   return ranges;
+}
+
+// 將散落的 [row, col] 座標合併為最少數量的連續矩形 A1 陣列（大幅縮減 RangeList 大小）
+function cellsToA1List(cells) {
+  if (!cells || cells.length === 0) return [];
+
+  // 1. 先依列分組，合併同列的連續欄位
+  const byRow = new Map();
+  for (const [r, c] of cells) {
+    if (!byRow.has(r)) byRow.set(r, []);
+    byRow.get(r).push(c);
+  }
+
+  // 2. 將相同欄區間 "c1:c2" 在連續列上合併成矩形
+  const spanRows = new Map();
+  for (const [r, colList] of byRow.entries()) {
+    for (const [c1, c2] of groupContiguousNums(colList)) {
+      const key = `${c1}:${c2}`;
+      if (!spanRows.has(key)) spanRows.set(key, []);
+      spanRows.get(key).push(r);
+    }
+  }
+
+  const a1List = [];
+  for (const [key, rowList] of spanRows.entries()) {
+    const [c1, c2] = key.split(':').map(Number);
+    const col1 = colToLetter(c1);
+    const col2 = colToLetter(c2);
+    for (const [r1, r2] of groupContiguousNums(rowList)) {
+      a1List.push(r1 === r2 && c1 === c2 ? `${col1}${r1}` : `${col1}${r1}:${col2}${r2}`);
+    }
+  }
+  return a1List;
 }

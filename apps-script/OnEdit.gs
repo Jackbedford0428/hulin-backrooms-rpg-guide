@@ -1,5 +1,11 @@
 /**
  * 即時編輯觸發器（onEdit）與各階段內部輔助函式
+ *
+ * 設計原則（配合第 1 列表頭陣列公式）：
+ * 1. 絕不寫入任何公式欄（A/C/D/F/K/L:R），從根本避免 #REF! 與公式重算卡頓
+ * 2. 精準寫入：只清有值的資料欄、只在 checkbox 被刪成空白時才重建 Data Validation
+ * 3. 防 Undo 鬼打牆：若目標列本來就乾淨（或無實際需更動欄位），直接跳過不寫入
+ * 4. 合併 RPC：+/- 單次寫回、Edges 驗證與補預設值共用單次讀取
  * （底線結尾的函式不會顯示於 Apps Script 上方的「執行」選單）
  */
 
@@ -9,7 +15,7 @@ function onEdit(e) {
   const sheet = e.range.getSheet();
   const sheetName = sheet.getName();
   const cfg = SHEET_CONFIG[sheetName];
-  if (!cfg) return; // 非設定表內的分頁（目前僅支援 Levels、Edges、Endings）就直接略過
+  if (!cfg) return; // 非設定表內的分頁（僅處理 Levels、Edges、Endings）直接略過
 
   const numRows = e.range.getNumRows();
   const numCols = e.range.getNumColumns();
@@ -22,6 +28,7 @@ function onEdit(e) {
   const startCol = e.range.getColumn();
   const endCol = startCol + numCols - 1;
   const ctx = {
+    isSingleCell,
     startRow,
     endRow,
     startCol,
@@ -29,269 +36,237 @@ function onEdit(e) {
     rowCount: endRow - startRow + 1,
   };
 
-  // 若為單格輸入非空值（非清空／刪除），直接跳過 1. 與 1.5 的清空檢查
-  const mightBeClear = !isSingleCell || e.value === undefined || e.value === '';
+  // 0. 快速路徑：單格點擊 +/- 核取方塊（2 次 RPC：1 讀 + 1 次 setValues 同時改數字與取消勾選）
+  if (isSingleCell && e.value === 'TRUE') {
+    if (handleCounterClick_(sheet, cfg, startRow, startCol)) return;
+  }
 
-  if (mightBeClear) {
-    if (handleClearedRows_(e, sheet, cfg, ctx)) return;
+  // 1. 若為明確的非空單格編輯（例如下拉選值、打字、取消勾選），跳過清空與補 checkbox 檢查
+  const isExplicitNonEmptySingle = isSingleCell && e.value !== undefined && e.value !== '';
+
+  if (!isExplicitNonEmptySingle) {
+    // 1a. Edges／Endings：B 欄清空時，精準清除該列有值的資料欄並重置 checkbox
+    if (cfg.clearOnLevelEmpty && touchesCol_(ctx, cfg.levelCol)) {
+      if (handleClearedRows_(sheet, cfg, ctx)) return;
+    }
+    // 1b. 若任一 checkbox 欄被刪成空白 → 批次重建 checkbox
     if (repairEmptyCheckboxes_(sheet, cfg, ctx)) return;
   }
 
-  // 以下僅處理單格編輯（輸入樓層、點擊 +/- 等）
-  if (!isSingleCell) return;
+  // 2. 處理樓層輸入／起終點驗證與自動補預設值（支援單格與多列貼上／拖曳）
+  const touchedLevel = touchesCol_(ctx, cfg.levelCol);
+  const touchedTo = Boolean(cfg.toCol) && touchesCol_(ctx, cfg.toCol);
+  if (!touchedLevel && !touchedTo) return;
 
-  const editedRow = startRow;
-  const editedCol = startCol;
-
-  if (validateEdgesEndpoints_(e, sheet, sheetName, cfg, editedRow, editedCol)) return;
-  if (handleCounterClick_(e, sheet, cfg, editedRow, editedCol)) return;
-  fillLevelDefaults_(e, sheet, cfg, editedRow, editedCol);
+  handleLevelAndEndpointEdits_(e, sheet, cfg, ctx, touchedLevel, touchedTo);
 }
 
-// 1. 統一處理清空：依 clearTriggerCols 判斷（支援單格、多格、整列、多列）；未設定時改由整列刪除重建處理
-function handleClearedRows_(e, sheet, cfg, ctx) {
-  const triggerCols = cfg.clearTriggerCols || [];
-  if (triggerCols.length === 0) {
-    return cfg.levelsSortKeyCol ? handleLevelsRowRebuild_(e, sheet, cfg, ctx) : false;
+function touchesCol_(ctx, colNum) {
+  return colNum >= ctx.startCol && colNum <= ctx.endCol;
+}
+
+// 0. 點擊 plusCol (+) 或 minusCol (-)：合併成 1 次讀取 + 1 次 setValues 原子寫回
+function handleCounterClick_(sheet, cfg, row, colNum) {
+  const isPlus = colNum === cfg.plusCol;
+  const isMinus = colNum === cfg.minusCol;
+  if (!isPlus && !isMinus) return false;
+
+  const delta = isPlus ? 1 : -1;
+
+  // 若 count、+、- 為緊鄰欄位（三張表皆為 D:F 或 H:J），合併成 1 次 setValues 減少 RPC
+  if (isPlus && cfg.plusCol === cfg.countCol + 1) {
+    const count = Number(sheet.getRange(row, cfg.countCol).getValue()) || 0;
+    sheet.getRange(row, cfg.countCol, 1, 2).setValues([[count + 1, false]]);
+    return true;
+  }
+  if (isMinus && cfg.minusCol === cfg.countCol + 2) {
+    const rowVals = sheet.getRange(row, cfg.countCol, 1, 2).getValues()[0];
+    const count = Number(rowVals[0]) || 0;
+    sheet.getRange(row, cfg.countCol, 1, 3).setValues([[Math.max(0, count - 1), rowVals[1], false]]);
+    return true;
   }
 
-  const { startRow, endRow, startCol, endCol, rowCount } = ctx;
-  const touchedTriggerCols = triggerCols.filter((c) => c >= startCol && c <= endCol);
-  if (touchedTriggerCols.length === 0) return false;
-
-  const minTriggerCol = Math.min(...touchedTriggerCols);
-  const maxTriggerCol = Math.max(...touchedTriggerCols);
-  const triggerValues = sheet
-    .getRange(startRow, minTriggerCol, rowCount, maxTriggerCol - minTriggerCol + 1)
-    .getValues();
-  const clearedRows = [];
-
-  for (let i = 0; i < rowCount; i++) {
-    const isTriggered = touchedTriggerCols.some(
-      (c) => triggerValues[i][c - minTriggerCol] === ''
-    );
-    if (isTriggered) {
-      clearedRows.push(startRow + i);
-    }
-  }
-
-  if (clearedRows.length === 0) return false;
-
-  restoreClearedRowsBatch_(sheet, e.source, cfg, clearedRows);
+  // 保底分支（若未來欄位不再相鄰）
+  const countCell = sheet.getRange(row, cfg.countCol);
+  const current = Number(countCell.getValue()) || 0;
+  countCell.setValue(Math.max(0, current + delta));
+  sheet.getRange(row, colNum).setValue(false);
   return true;
 }
 
-// 1-Levels. Levels 僅在整列刪除或 A:S 刪除時，批次還原公式（A、L:R）與重建 checkbox（C、E、F）
-function handleLevelsRowRebuild_(e, sheet, cfg, { startRow, startCol, endCol, rowCount }) {
-  if (startCol > cfg.sortKeyCol || endCol < cfg.lastCol) return false;
+// 1a. 精準清空：只清真正有值的資料欄、只重置勾選中的 checkbox、只重建被刪空的 checkbox
+//     若該列已完全乾淨（例如按 Undo 退回空列），則 0 寫入直接跳過，斬斷 Undo 鬼打牆
+function handleClearedRows_(sheet, cfg, ctx) {
+  const { startRow, rowCount } = ctx;
+  const allTargetCols = [...(cfg.clearCols || []), ...(cfg.checkboxCols || [])];
+  const minCol = Math.min(cfg.levelCol, ...allTargetCols);
+  const maxCol = Math.max(cfg.levelCol, ...allTargetCols);
 
-  const width = cfg.lastCol - cfg.sortKeyCol + 1;
-  const rowValues = sheet.getRange(startRow, cfg.sortKeyCol, rowCount, width).getValues();
-  const cbColSet = new Set(cfg.checkboxCols);
-  const clearedRows = [];
+  const values = sheet.getRange(startRow, minCol, rowCount, maxCol - minCol + 1).getValues();
+  const clearCols = cfg.clearCols || [];
+  const cbCols = cfg.checkboxCols || [];
+
+  const dirtyDataCells = [];
+  const checkedCbCells = [];
+  const deletedCbCells = [];
+  let hasEmptyLevelRow = false;
 
   for (let i = 0; i < rowCount; i++) {
-    const isRowEmpty = rowValues[i].every((val, j) => {
-      const c = cfg.sortKeyCol + j;
-      return cbColSet.has(c) ? val === '' || val === false : val === '';
-    });
-    if (isRowEmpty) {
-      clearedRows.push(startRow + i);
+    const row = values[i];
+    if (row[cfg.levelCol - minCol] !== '') continue;
+
+    hasEmptyLevelRow = true;
+    const absRow = startRow + i;
+
+    for (const c of clearCols) {
+      if (row[c - minCol] !== '') {
+        dirtyDataCells.push([absRow, c]);
+      }
+    }
+
+    for (const c of cbCols) {
+      const v = row[c - minCol];
+      if (v === '') {
+        deletedCbCells.push([absRow, c]);
+      } else if (v !== false) {
+        checkedCbCells.push([absRow, c]);
+      }
     }
   }
 
-  if (clearedRows.length === 0) return false;
+  // 若全部 B 欄都不是空的（例如貼上／拖曳了非空樓層），交回後續流程補預設值
+  if (!hasEmptyLevelRow) return false;
 
-  restoreClearedRowsBatch_(sheet, e.source, cfg, clearedRows);
-  return true;
-}
-
-// 批次清空可清欄位、還原所有公式與重建 checkbox（合併成 1 次 insertCheckboxes + 每段連續列 1 次 setValues）
-function restoreClearedRowsBatch_(sheet, spreadsheet, cfg, clearedRows) {
-  const rowSpans = groupContiguousCols(clearedRows);
-  const cbSpans = groupContiguousCols(cfg.checkboxCols || []);
-  const lastCol =
-    cfg.lastCol ||
-    Math.max(
-      ...(cfg.clearCols || []),
-      ...(cfg.checkboxCols || []),
-      cfg.maxStepsCol || 0
-    );
-
-  // 1. 一次批次重建 checkbox（依連續列 × 連續欄合併，避免碎片化）
-  if (cbSpans.length > 0) {
-    const cbA1List = [];
-    rowSpans.forEach(([r1, r2]) => {
-      cbSpans.forEach(([c1, c2]) => {
-        cbA1List.push(`${colToLetter(c1)}${r1}:${colToLetter(c2)}${r2}`);
-      });
-    });
-    sheet.getRangeList(cbA1List).insertCheckboxes();
+  // 僅針對真正變動到的儲存格發送最少次數的批次寫入（絕不碰公式欄）
+  if (dirtyDataCells.length > 0) {
+    sheet.getRangeList(cellsToA1List(dirtyDataCells)).clearContent();
+  }
+  if (deletedCbCells.length > 0) {
+    sheet.getRangeList(cellsToA1List(deletedCbCells)).insertCheckboxes().setValue(false);
+  }
+  if (checkedCbCells.length > 0) {
+    sheet.getRangeList(cellsToA1List(checkedCbCells)).setValue(false);
   }
 
-  // 2. 每段連續列僅用 1 次 setValues 同時清空資料欄、還原全部公式並將 checkbox 設為 false
-  const isLevels = Boolean(cfg.levelsSortKeyCol);
-  const targetSheet = spreadsheet.getSheetByName(isLevels ? 'Endings' : 'Levels');
-  const targetGid = targetSheet ? targetSheet.getSheetId() : null;
-
-  const buildRow = (r) => {
-    const row = new Array(lastCol).fill('');
-    (cfg.checkboxCols || []).forEach((c) => {
-      row[c - 1] = false;
-    });
-
-    if (isLevels) {
-      row[cfg.levelsSortKeyCol - 1] = buildLevelsSortKeyFormula(r);
-      if (targetGid !== null) {
-        (cfg.endingTypeLinkCols || []).forEach((c) => {
-          row[c - 1] = buildEndingTypeLinkFormula(colToLetter(c), r, targetGid);
-        });
-        if (cfg.charExclusiveLinkCol) {
-          row[cfg.charExclusiveLinkCol - 1] = buildCharExclusiveLinkFormula(r, targetGid);
-        }
-      }
-    } else {
-      (cfg.sortKeyCols || []).forEach(({ col: skCol, targetColLetter }) => {
-        row[skCol - 1] = buildSortKeyFormula(targetColLetter, r);
-      });
-      if (cfg.maxStepsCol) {
-        row[cfg.maxStepsCol - 1] = buildMaxStepsFormula(r);
-      }
-      if (targetGid !== null) {
-        (cfg.linkCols || []).forEach(({ col: linkCol, targetColLetter }) => {
-          row[linkCol - 1] = buildLevelLinkFormula(targetColLetter, r, targetGid);
-        });
-      }
-    }
-
-    return row;
-  };
-
-  rowSpans.forEach(([r1, r2]) => {
-    const matrix = [];
-    for (let r = r1; r <= r2; r++) {
-      matrix.push(buildRow(r));
-    }
-    sheet.getRange(r1, 1, r2 - r1 + 1, lastCol).setValues(matrix);
-  });
+  // 若為單格刪除 B 欄，或整批都是清空，直接結束（即使 0 寫入也視為已處理清空）
+  // 若為多列混合編輯（部分列有值、部分列被清空），交給後續流程補齊有值列的預設值
+  return ctx.isSingleCell || values.every((row) => row[cfg.levelCol - minCol] === '');
 }
 
-// 1.5 若編輯範圍涵蓋任一 checkbox 欄（Verified、+、-），且被刪成空白 → 自動批次重建 checkbox
-function repairEmptyCheckboxes_(sheet, cfg, { startRow, startCol, endCol, rowCount }) {
-  const touchedCbCols = cfg.checkboxCols.filter((c) => c >= startCol && c <= endCol);
+// 1b. 若編輯範圍涵蓋任一 checkbox 欄且被刪成空白 → 批次重建並設為 false
+function repairEmptyCheckboxes_(sheet, cfg, ctx) {
+  const { startRow, startCol, endCol, rowCount } = ctx;
+  const touchedCbCols = (cfg.checkboxCols || []).filter((c) => c >= startCol && c <= endCol);
   if (touchedCbCols.length === 0) return false;
 
-  const cbSpans = groupContiguousCols(touchedCbCols);
-  const emptyCbA1List = [];
+  const minCb = Math.min(...touchedCbCols);
+  const maxCb = Math.max(...touchedCbCols);
+  const cbVals = sheet.getRange(startRow, minCb, rowCount, maxCb - minCb + 1).getValues();
+  const emptyCbCells = [];
 
-  cbSpans.forEach(([c1, c2]) => {
-    const cbWidth = c2 - c1 + 1;
-    const cbVals = sheet.getRange(startRow, c1, rowCount, cbWidth).getValues();
-
-    for (let i = 0; i < rowCount; i++) {
-      for (let j = 0; j < cbWidth; j++) {
-        if (cbVals[i][j] === '') {
-          emptyCbA1List.push(`${colToLetter(c1 + j)}${startRow + i}`);
-        }
+  for (let i = 0; i < rowCount; i++) {
+    for (const c of touchedCbCols) {
+      if (cbVals[i][c - minCb] === '') {
+        emptyCbCells.push([startRow + i, c]);
       }
     }
-  });
+  }
 
-  if (emptyCbA1List.length === 0) return false;
+  if (emptyCbCells.length === 0) return false;
 
-  sheet.getRangeList(emptyCbA1List).insertCheckboxes().setValue(false);
+  sheet.getRangeList(cellsToA1List(emptyCbCells)).insertCheckboxes().setValue(false);
   return true;
 }
 
-// 2. 只在 Edges 驗證起點 (levelCol) 與終點 (toCol) 不可相等
-function validateEdgesEndpoints_(e, sheet, sheetName, cfg, editedRow, editedCol) {
-  if (sheetName !== 'Edges' || (editedCol !== cfg.levelCol && editedCol !== cfg.toCol)) {
-    return false;
+// 2. 共用單次讀取：驗證 Edges 起終點不重複 + 為新填樓層的列補上空白預設值
+function handleLevelAndEndpointEdits_(e, sheet, cfg, ctx, touchedLevel, touchedTo) {
+  const { startRow, rowCount } = ctx;
+  const defaultGroups = cfg.defaultGroups || [];
+
+  // 計算一次讀取所需的最小欄範圍
+  const neededCols = [];
+  if (cfg.toCol && (touchedLevel || touchedTo)) {
+    neededCols.push(cfg.levelCol, cfg.toCol);
+  } else if (touchedLevel) {
+    neededCols.push(cfg.levelCol);
   }
-
-  const vals = sheet
-    .getRange(editedRow, cfg.levelCol, 1, cfg.toCol - cfg.levelCol + 1)
-    .getValues()[0];
-  const fromVal = vals[0];
-  const toVal = vals[vals.length - 1];
-
-  if (fromVal !== '' && toVal !== '' && fromVal === toVal) {
-    e.range.clearContent();
-    e.source.toast('起點 (From) 與終點 (To) 不可以相同！', '輸入無效', 4);
-    return true;
-  }
-
-  return false;
-}
-
-// 3. & 4. 點擊 plusCol (+) 或 minusCol (-)：次數加減（最低為 0）並自動取消勾選
-function handleCounterClick_(e, sheet, cfg, editedRow, editedCol) {
-  if (e.value !== 'TRUE') return false;
-
-  // 3. 點擊 plusCol (+)：次數 +1 並自動取消勾選
-  if (editedCol === cfg.plusCol) {
-    const countCell = sheet.getRange(editedRow, cfg.countCol); // 次數
-    const current = Number(countCell.getValue()) || 0;
-    countCell.setValue(current + 1);
-    e.range.setValue(false);
-    return true;
-  }
-
-  // 4. 點擊 minusCol (-)：次數 -1（最低為 0）並自動取消勾選
-  if (editedCol === cfg.minusCol) {
-    const countCell = sheet.getRange(editedRow, cfg.countCol); // 次數
-    const current = Number(countCell.getValue()) || 0;
-    countCell.setValue(Math.max(0, current - 1));
-    e.range.setValue(false);
-    return true;
-  }
-
-  return false;
-}
-
-// 5. 在 levelCol (起點 / 樓層) 選完樓層時，若為空則自動補預設值
-function fillLevelDefaults_(e, sheet, cfg, editedRow, editedCol) {
-  if (editedCol !== cfg.levelCol || e.value === undefined || e.value === '') return;
-
-  const lastDefaultCol = cfg.levelsSortKeyCol ? cfg.stabilityCol : cfg.outcomeCol;
-  const rowSlice = sheet
-    .getRange(editedRow, cfg.countCol, 1, lastDefaultCol - cfg.countCol + 1)
-    .getValues()[0];
-  const getColVal = (c) => rowSlice[c - cfg.countCol];
-
-  if (getColVal(cfg.countCol) === '') {
-    sheet.getRange(editedRow, cfg.countCol).setValue(0);
-  }
-
-  if (cfg.levelsSortKeyCol) {
-    // Levels：在 B 欄輸入樓層時，若為空則自動補預設值（D=0、G=一般、I=普通、J=普通）
-    if (getColVal(cfg.categoryCol) === '') {
-      sheet.getRange(editedRow, cfg.categoryCol).setValue('一般');
+  if (touchedLevel) {
+    for (const g of defaultGroups) {
+      neededCols.push(g.startCol, g.startCol + g.values.length - 1);
     }
+  }
 
-    const needDanger = getColVal(cfg.dangerCol) === '';
-    const needStability = getColVal(cfg.stabilityCol) === '';
-    if (needDanger && needStability) {
-      sheet.getRange(editedRow, cfg.dangerCol, 1, 2).setValues([['普通', '普通']]);
-    } else if (needDanger) {
-      sheet.getRange(editedRow, cfg.dangerCol).setValue('普通');
-    } else if (needStability) {
-      sheet.getRange(editedRow, cfg.stabilityCol).setValue('普通');
-    }
-  } else {
-    // Edges／Endings：在 B 欄選完起點／樓層時，若為空則自動補預設值（H=0、L=途中、P=無、Q=必定）
-    if (getColVal(cfg.stageCol) === '') {
-      sheet.getRange(editedRow, cfg.stageCol).setValue('途中');
-    }
+  const minCol = Math.min(...neededCols);
+  const maxCol = Math.max(...neededCols);
+  const data = sheet.getRange(startRow, minCol, rowCount, maxCol - minCol + 1).getValues();
 
-    const needCondition = getColVal(cfg.conditionCol) === '';
-    const needOutcome = getColVal(cfg.outcomeCol) === '';
-    if (needCondition && needOutcome) {
-      sheet.getRange(editedRow, cfg.conditionCol, 1, 2).setValues([['無', '必定']]);
-    } else if (needCondition) {
-      sheet.getRange(editedRow, cfg.conditionCol).setValue('無');
-    } else if (needOutcome) {
-      sheet.getRange(editedRow, cfg.outcomeCol).setValue('必定');
+  // 2a. Edges 驗證：起點 (B) 與終點 (E) 不可相同
+  const invalidRows = new Set();
+  if (cfg.toCol && (touchedLevel || touchedTo)) {
+    const clearInvalidCells = [];
+    for (let i = 0; i < rowCount; i++) {
+      const fromVal = data[i][cfg.levelCol - minCol];
+      const toVal = data[i][cfg.toCol - minCol];
+      if (fromVal !== '' && toVal !== '' && fromVal === toVal) {
+        const absRow = startRow + i;
+        invalidRows.add(absRow);
+        // 清除本次編輯到的起點或終點欄
+        if (touchedTo) clearInvalidCells.push([absRow, cfg.toCol]);
+        else if (touchedLevel) clearInvalidCells.push([absRow, cfg.levelCol]);
+      }
     }
+    if (clearInvalidCells.length > 0) {
+      sheet.getRangeList(cellsToA1List(clearInvalidCells)).clearContent();
+      e.source.toast('起點 (From) 與終點 (To) 不可以相同！', '輸入無效', 4);
+    }
+  }
+
+  // 2b. 若有編輯到 levelCol，替有效且有值的列批次補上空白預設值
+  if (!touchedLevel || defaultGroups.length === 0) return;
+
+  // 將所有需要填入的「相同預設值」集中，每個不同值只需 1 次 RangeList.setValue()
+  // （例如 Levels 的 I、J 皆為 '普通'，可直接合併成同一批寫入！）
+  const cellsByValue = new Map();
+
+  for (let i = 0; i < rowCount; i++) {
+    const absRow = startRow + i;
+    if (invalidRows.has(absRow)) continue;
+    if (data[i][cfg.levelCol - minCol] === '') continue;
+
+    for (const group of defaultGroups) {
+      for (let j = 0; j < group.values.length; j++) {
+        const colNum = group.startCol + j;
+        if (data[i][colNum - minCol] === '') {
+          const val = group.values[j];
+          if (!cellsByValue.has(val)) cellsByValue.set(val, []);
+          cellsByValue.get(val).push([absRow, colNum]);
+        }
+      }
+    }
+  }
+
+  // 特殊合併：若 Edges／Endings 單列同時需要填 P='無' 與 Q='必定'，用 1 次 setValues 取代 2 次 setValue
+  if (
+    rowCount === 1 &&
+    cellsByValue.size >= 2 &&
+    cellsByValue.has('無') &&
+    cellsByValue.has('必定')
+  ) {
+    const pCells = cellsByValue.get('無');
+    const qCells = cellsByValue.get('必定');
+    if (
+      pCells.length === 1 &&
+      qCells.length === 1 &&
+      pCells[0][0] === qCells[0][0] &&
+      qCells[0][1] === pCells[0][1] + 1
+    ) {
+      sheet.getRange(pCells[0][0], pCells[0][1], 1, 2).setValues([['無', '必定']]);
+      cellsByValue.delete('無');
+      cellsByValue.delete('必定');
+    }
+  }
+
+  for (const [val, cells] of cellsByValue.entries()) {
+    sheet.getRangeList(cellsToA1List(cells)).setValue(val);
   }
 }
