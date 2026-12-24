@@ -657,6 +657,12 @@ code,
   margin-top: -3px;
 }
 
+.waypoint-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .clear-link-btn {
   border: 1px solid var(--border-color);
   background: var(--bg-subtle);
@@ -674,6 +680,12 @@ code,
   color: var(--danger-extreme);
   border-color: color-mix(in srgb, var(--danger-extreme) 45%, transparent);
   background: var(--danger-extreme-bg);
+}
+
+.reverse-link-btn:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
 }
 
 .clear-link-btn:disabled {

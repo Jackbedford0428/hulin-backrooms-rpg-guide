@@ -1029,9 +1029,11 @@
   }
 
   function updateClearButtonsState() {
+    const btnRevOrd = $('#btn-reverse-ordered');
     const btnOrd = $('#btn-clear-ordered');
     const btnUnord = $('#btn-clear-unordered');
     const btnAll = $('#btn-clear-all');
+    if (btnRevOrd) btnRevOrd.disabled = state.orderedWaypoints.length < 2;
     if (btnOrd) btnOrd.disabled = state.orderedWaypoints.length === 0;
     if (btnUnord) btnUnord.disabled = state.unorderedWaypoints.length === 0;
     if (btnAll) {
@@ -2474,7 +2476,15 @@
     $('#chk-verified-only').addEventListener('change', syncFiltersAndRefresh);
     $('#chk-no-revisit').addEventListener('change', syncFiltersAndRefresh);
 
-    // Clear buttons: Ordered / Unordered / Clear Target & Waypoints (keeps Start)
+    // Reverse & Clear buttons: Ordered / Unordered / Clear Target & Waypoints (keeps Start)
+    $('#btn-reverse-ordered').addEventListener('click', () => {
+      if (state.orderedWaypoints.length < 2) return;
+      state.orderedWaypoints.reverse();
+      renderWaypointChips();
+      showToast('已反轉依序必經順序');
+      if (hasValidSearchQuery()) runPathSearch();
+    });
+
     $('#btn-clear-ordered').addEventListener('click', () => {
       if (state.orderedWaypoints.length === 0) return;
       state.orderedWaypoints = [];
