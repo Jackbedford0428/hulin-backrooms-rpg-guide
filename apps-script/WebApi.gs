@@ -10,7 +10,7 @@ const EXCLUDED_SHEETS = [
 ];
 
 // 所有分頁都排除的純試算表 UI 欄位
-const GLOBAL_EXCLUDED_COLUMNS = ['+', '-', '➦', '🔗'];
+const GLOBAL_EXCLUDED_COLUMNS = ['+', '-', '➦', '⎆', '刪除建議 Deletion'];
 
 // 特定分頁額外排除的冗餘公式欄（保留 Levels 的排序碼給前端排序用）
 const SHEET_EXCLUDED_COLUMNS = {
