@@ -9,47 +9,47 @@ const HEADER_ROWS = 1; // 若表頭在第 2 列，請改成 2
 const SHEET_CONFIG = {
   Levels: {
     levelCol: col('B'), // 樓層名稱 Level（含 Fandom Wiki 超連結）
-    countCol: col('E'),
-    plusCol: col('F'),
-    minusCol: col('G'),
-    wikiUrlCol: col('U'), // 備註 (T) 右邊的純文字 Wiki URL 欄（可隱藏，由維護工具同步）
-    checkboxCols: cols('C', 'D', 'F', 'G'), // 所有 checkbox 欄（Verified、Deletion、+、-）
+    countCol: col('F'),
+    plusCol: col('G'),
+    minusCol: col('H'),
+    wikiUrlCol: col('V'), // 備註 (U) 右邊的純文字 Wiki URL 欄（可隱藏，由維護工具同步）
+    checkboxCols: cols('C', 'D', 'E', 'G', 'H'), // 所有 checkbox 欄（Verified、Revision、Deletion、+、-）
     // 填完 B 欄樓層後，若為空則自動補預設值（依相鄰群組排列以減少寫入次數）
     defaultGroups: [
-      { startCol: col('E'), values: [0] },
-      { startCol: col('H'), values: ['一般'] },
-      { startCol: col('J'), values: ['普通', '普通'] }, // J=危險度, K=穩定度
+      { startCol: col('F'), values: [0] },
+      { startCol: col('I'), values: ['一般'] },
+      { startCol: col('K'), values: ['普通', '普通'] }, // K=危險度, L=穩定度
     ],
   },
   Edges: {
     levelCol: col('B'), // 起點 From（清空時觸發整列自動清除）
     toCol: col('F'), // 終點 To（不可與起點相同）
-    countCol: col('K'),
-    plusCol: col('L'),
-    minusCol: col('M'),
+    countCol: col('L'),
+    plusCol: col('M'),
+    minusCol: col('N'),
     clearOnLevelEmpty: true, // 清空 B 欄時自動清除該列可清資料欄並重置 checkbox
-    checkboxCols: cols('I', 'J', 'L', 'M'), // 所有 checkbox 欄（Verified、Deletion、+、-）
-    // 僅列出純資料欄，完全避開表頭陣列公式欄（A、C、D、E、G、H、N）與 checkbox 欄（I、J、L、M）
-    clearCols: cols('B', 'F', 'K', 'O', 'P', 'Q', 'R', 'S', 'T', 'U'),
+    checkboxCols: cols('I', 'J', 'K', 'M', 'N'), // 所有 checkbox 欄（Verified、Revision、Deletion、+、-）
+    // 僅列出純資料欄，完全避開表頭陣列公式欄（A、C、D、E、G、H、O）與 checkbox 欄（I、J、K、M、N）
+    clearCols: cols('B', 'F', 'L', 'P', 'Q', 'R', 'S', 'T', 'U', 'V'),
     defaultGroups: [
-      { startCol: col('K'), values: [0] },
-      { startCol: col('O'), values: ['途中'] },
-      { startCol: col('S'), values: ['無', '必定'] }, // S=檢定/條件, T=結果分支
+      { startCol: col('L'), values: [0] },
+      { startCol: col('P'), values: ['途中'] },
+      { startCol: col('T'), values: ['無', '必定'] }, // T=檢定/條件, U=結果分支
     ],
   },
   Endings: {
     levelCol: col('B'), // 樓層 Level（清空時觸發整列自動清除）
-    countCol: col('J'),
-    plusCol: col('K'),
-    minusCol: col('L'),
+    countCol: col('K'),
+    plusCol: col('L'),
+    minusCol: col('M'),
     clearOnLevelEmpty: true, // 清空 B 欄時自動清除該列可清資料欄並重置 checkbox
-    checkboxCols: cols('F', 'G', 'K', 'L'), // 所有 checkbox 欄（Verified、Deletion、+、-）
-    // 僅列出純資料欄，完全避開表頭陣列公式欄（A、C、D、M）與 checkbox 欄（F、G、K、L）
-    clearCols: cols('B', 'E', 'H', 'I', 'J', 'N', 'O', 'P', 'Q', 'R', 'S', 'T'),
+    checkboxCols: cols('F', 'G', 'H', 'L', 'M'), // 所有 checkbox 欄（Verified、Revision、Deletion、+、-）
+    // 僅列出純資料欄，完全避開表頭陣列公式欄（A、C、D、N）與 checkbox 欄（F、G、H、L、M）
+    clearCols: cols('B', 'E', 'I', 'J', 'K', 'O', 'P', 'Q', 'R', 'S', 'T', 'U'),
     defaultGroups: [
-      { startCol: col('J'), values: [0] },
-      { startCol: col('N'), values: ['途中'] },
-      { startCol: col('R'), values: ['無', '必定'] }, // R=檢定/條件, S=結果分支
+      { startCol: col('K'), values: [0] },
+      { startCol: col('O'), values: ['途中'] },
+      { startCol: col('S'), values: ['無', '必定'] }, // S=檢定/條件, T=結果分支
     ],
   },
 };

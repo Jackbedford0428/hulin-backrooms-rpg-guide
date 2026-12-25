@@ -73,7 +73,7 @@ function handleCounterClick_(sheet, cfg, row, colNum) {
 
   const delta = isPlus ? 1 : -1;
 
-  // 若 count、+、- 為緊鄰欄位（三張表皆為 D:F 或 H:J），合併成 1 次 setValues 減少 RPC
+  // 若 count、+、- 為緊鄰欄位，合併成 1 次 setValues 減少 RPC
   if (isPlus && cfg.plusCol === cfg.countCol + 1) {
     const count = Number(sheet.getRange(row, cfg.countCol).getValue()) || 0;
     sheet.getRange(row, cfg.countCol, 1, 2).setValues([[count + 1, false]]);
@@ -200,7 +200,7 @@ function handleLevelAndEndpointEdits_(e, sheet, cfg, ctx, touchedLevel, touchedT
   const maxCol = Math.max(...neededCols);
   const data = sheet.getRange(startRow, minCol, rowCount, maxCol - minCol + 1).getValues();
 
-  // 2a. Edges 驗證：起點 (B) 與終點 (E) 不可相同
+  // 2a. Edges 驗證：起點 (B) 與終點 (F) 不可相同
   const invalidRows = new Set();
   if (cfg.toCol && (touchedLevel || touchedTo)) {
     const clearInvalidCells = [];
@@ -225,7 +225,7 @@ function handleLevelAndEndpointEdits_(e, sheet, cfg, ctx, touchedLevel, touchedT
   if (!touchedLevel || defaultGroups.length === 0) return;
 
   // 將所有需要填入的「相同預設值」集中，每個不同值只需 1 次 RangeList.setValue()
-  // （例如 Levels 的 I、J 皆為 '普通'，可直接合併成同一批寫入！）
+  // （例如 Levels 的 K、L 皆為 '普通'，可直接合併成同一批寫入！）
   const cellsByValue = new Map();
 
   for (let i = 0; i < rowCount; i++) {
@@ -245,7 +245,7 @@ function handleLevelAndEndpointEdits_(e, sheet, cfg, ctx, touchedLevel, touchedT
     }
   }
 
-  // 特殊合併：若 Edges／Endings 單列同時需要填 P='無' 與 Q='必定'，用 1 次 setValues 取代 2 次 setValue
+  // 特殊合併：若 Edges／Endings 單列同時需要填相鄰的「無」與「必定」，用 1 次 setValues 取代 2 次 setValue
   if (
     rowCount === 1 &&
     cellsByValue.size >= 2 &&

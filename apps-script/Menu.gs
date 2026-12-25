@@ -15,7 +15,7 @@ function onOpen() {
 
 /**
  * 抽取 Levels!B 欄儲存格內附帶的 Rich Text 超連結（或 HYPERLINK 公式網址），
- * 批次寫入 Levels!T 欄（Wiki URL），供 Edges／Endings 表頭陣列公式查表使用
+ * 批次寫入 Levels!V 欄（Wiki URL），供 Edges／Endings 表頭陣列公式查表使用
  */
 function syncLevelWikiUrls() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
