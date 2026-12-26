@@ -245,24 +245,27 @@ function handleLevelAndEndpointEdits_(e, sheet, cfg, ctx, touchedLevel, touchedT
     }
   }
 
-  // 特殊合併：若 Edges／Endings 單列同時需要填相鄰的「無」與「必定」，用 1 次 setValues 取代 2 次 setValue
-  if (
-    rowCount === 1 &&
-    cellsByValue.size >= 2 &&
-    cellsByValue.has('無') &&
-    cellsByValue.has('必定')
-  ) {
-    const pCells = cellsByValue.get('無');
-    const qCells = cellsByValue.get('必定');
-    if (
-      pCells.length === 1 &&
-      qCells.length === 1 &&
-      pCells[0][0] === qCells[0][0] &&
-      qCells[0][1] === pCells[0][1] + 1
-    ) {
-      sheet.getRange(pCells[0][0], pCells[0][1], 1, 2).setValues([['無', '必定']]);
-      cellsByValue.delete('無');
-      cellsByValue.delete('必定');
+  // 特殊合併：若 Edges／Endings 單列同時需要填連續 3 欄預設值（檢定/條件、檢定範圍、結果分支），用 1 次 setValues 取代多次 setValue
+  if (rowCount === 1) {
+    const triGroup = defaultGroups.find((g) => g.values.length === 3);
+    if (triGroup && data[0][cfg.levelCol - minCol] !== '' && !invalidRows.has(startRow)) {
+      const baseCol = triGroup.startCol;
+      const allEmpty =
+        data[0][baseCol - minCol] === '' &&
+        data[0][baseCol + 1 - minCol] === '' &&
+        data[0][baseCol + 2 - minCol] === '';
+      if (allEmpty) {
+        sheet.getRange(startRow, baseCol, 1, 3).setValues([triGroup.values]);
+        for (let j = 0; j < 3; j++) {
+          const targetCol = baseCol + j;
+          const val = triGroup.values[j];
+          const list = cellsByValue.get(val);
+          if (!list) continue;
+          const filtered = list.filter(([r, c]) => !(r === startRow && c === targetCol));
+          if (filtered.length > 0) cellsByValue.set(val, filtered);
+          else cellsByValue.delete(val);
+        }
+      }
     }
   }
 

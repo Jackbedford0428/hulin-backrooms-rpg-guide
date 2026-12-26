@@ -4,6 +4,7 @@
  */
 
 const HEADER_ROWS = 1; // 若表頭在第 2 列，請改成 2
+const DEFAULT_CHECK_SCOPE = '無'; // Edges／Endings 檢定範圍預設值（多數列無檢定；若有檢定再選 任一人／全員／合力）
 
 // 各分頁的欄位對照設定（供 onEdit 與維護工具使用）
 const SHEET_CONFIG = {
@@ -30,11 +31,11 @@ const SHEET_CONFIG = {
     clearOnLevelEmpty: true, // 清空 B 欄時自動清除該列可清資料欄並重置 checkbox
     checkboxCols: cols('I', 'J', 'K', 'M', 'N'), // 所有 checkbox 欄（Verified、Revision、Deletion、+、-）
     // 僅列出純資料欄，完全避開表頭陣列公式欄（A、C、D、E、G、H、O）與 checkbox 欄（I、J、K、M、N）
-    clearCols: cols('B', 'F', 'L', 'P', 'Q', 'R', 'S', 'T', 'U', 'V'),
+    clearCols: cols('B', 'F', 'L', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W'),
     defaultGroups: [
       { startCol: col('L'), values: [0] },
       { startCol: col('P'), values: ['途中'] },
-      { startCol: col('T'), values: ['無', '必定'] }, // T=檢定/條件, U=結果分支
+      { startCol: col('T'), values: ['無', DEFAULT_CHECK_SCOPE, '必定'] }, // T=檢定/條件, U=檢定範圍, V=結果分支
     ],
   },
   Endings: {
@@ -45,11 +46,11 @@ const SHEET_CONFIG = {
     clearOnLevelEmpty: true, // 清空 B 欄時自動清除該列可清資料欄並重置 checkbox
     checkboxCols: cols('F', 'G', 'H', 'L', 'M'), // 所有 checkbox 欄（Verified、Revision、Deletion、+、-）
     // 僅列出純資料欄，完全避開表頭陣列公式欄（A、C、D、N）與 checkbox 欄（F、G、H、L、M）
-    clearCols: cols('B', 'E', 'I', 'J', 'K', 'O', 'P', 'Q', 'R', 'S', 'T', 'U'),
+    clearCols: cols('B', 'E', 'I', 'J', 'K', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V'),
     defaultGroups: [
       { startCol: col('K'), values: [0] },
       { startCol: col('O'), values: ['途中'] },
-      { startCol: col('S'), values: ['無', '必定'] }, // S=檢定/條件, T=結果分支
+      { startCol: col('S'), values: ['無', DEFAULT_CHECK_SCOPE, '必定'] }, // S=檢定/條件, T=檢定範圍, U=結果分支
     ],
   },
 };
