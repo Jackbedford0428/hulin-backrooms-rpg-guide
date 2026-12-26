@@ -8,3 +8,6 @@ Thumbs.db
 # Google Apps Script Secrets
 .clasp.json
 .clasprc.json
+
+# Local agent config (private links)
+AGENTS.local.md
