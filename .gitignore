@@ -9,5 +9,6 @@ Thumbs.db
 .clasp.json
 .clasprc.json
 
-# Local agent config (private links)
+# Local agent config & private scrape sources (private links)
 AGENTS.local.md
+docs/scrape-sources.local.yaml

@@ -1,0 +1,66 @@
+# 爬取來源對照表（依「連結」分組，同一個連結只貼一次）
+#
+# 使用方式：
+# - 每個來源只需填入 name / url / sheets（可選 note 說明該來源的內容）
+# - 單一分頁：sheets: [Characters]
+# - 多個分頁：sheets: [Levels, Edges, Endings, Events]
+# - 若同一個分頁出現在多個來源中，依本清單「由上而下」決定合併優先順序（前者優先、後者補漏）
+# - 實際爬取時 AI 會先依 url 去重，同一頁面只抓一次再分發寫入各分頁
+# - 私人或不想公開的連結請改放於 docs/scrape-sources.local.yaml（已列入 .gitignore，以 name 對應覆蓋）
+# - 各「分頁 × 來源」的爬取進度、增量斷點（checkpoint）、欄位對應與歷次摘要統一由 AI 維護於 docs/crawl-summary.md
+
+sources:
+  - name: Fandom Wiki｜Level 樓層
+    url: "https://hulin-backrooms-rpg.fandom.com/zh-tw/wiki/%E6%A8%93%E5%B1%A4%E5%88%86%E9%A1%9E"
+    sheets: [Levels, Edges, Endings]
+    note: 展開各 Level_<N> 頁面；主來源
+
+  - name: Discord｜後室樓層路線大全
+    url: "https://discord.com/channels/1560680468213665824/1562374283865358397"
+    sheets: [Levels, Edges]
+    note: 「📖後室樓層路線大全📖 (更新中)」；補漏 Wiki 缺漏與紅字未建頁樓層
+
+  - name: Fandom Wiki｜角色簡介
+    url: "https://hulin-backrooms-rpg.fandom.com/zh-tw/wiki/Hulin_Backrooms_RPG_Role"
+    sheets: [Characters]
+    note: 展開各角色個人頁（分類、排序、六圍、自帶專武、Wiki 網址）
+
+  - name: Notion｜角色推薦
+    url: "<private: 見 docs/scrape-sources.local.yaml>"
+    sheets: [Characters, Builds]
+    note: 角色測評、Tier List（Characters），隊伍構築流派（Characters / Builds）
+
+  - name: 外部 Google Sheet｜角色專武收集表
+    url: "https://docs.google.com/spreadsheets/d/1wEWQtTxRurjMk5s8amWQpkbOUTBY6pk8WTxykSw9Rgk/edit"
+    sheets: [Characters]
+    note: 相關分頁：角色專武 (1078454803)、特別專武 (160414516)、專武圖鑑 (1855389821)、2專任務 (202612)、專武補充 (202614)
+
+  - name: 外部 Google Sheet｜這才叫後室百科
+    url: "<private: 見 docs/scrape-sources.local.yaml>"
+    sheets: [Items, Recipes]
+
+  - name: Fandom Wiki｜敵人詳情
+    url: "https://hulin-backrooms-rpg.fandom.com/zh-tw/wiki/Hulin_Backrooms_RPG_enemy"
+    sheets: [Enemies]
+    note: 一般敵人、頭目級實體、專屬／多部位 Boss（迪斯特母、羅克維莎、河后）
+
+  - name: Fandom Wiki｜戰利品
+    url: "https://hulin-backrooms-rpg.fandom.com/zh-tw/wiki/%E6%80%AA%E7%89%A9%E6%88%B0%E5%88%A9%E5%93%81"
+    sheets: [Enemies, Items]
+    note: 一般怪物掉落表與 BOSS 分頁戰利品（含掉落物效果）
+
+  - name: Fandom Wiki｜物品圖鑑
+    url: "https://hulin-backrooms-rpg.fandom.com/zh-tw/wiki/%E7%A8%80%E6%9C%89%E7%89%A9%E5%93%81%E5%9C%96%E9%91%91"
+    sheets: [Items]
+
+  - name: Fandom Wiki｜合成配方
+    url: "https://hulin-backrooms-rpg.fandom.com/zh-tw/wiki/Hulin_Backrooms_RPG_Crafting_Recipe"
+    sheets: [Items, Recipes]
+
+  # --------------------------------------------------------
+  # 新增來源模板（複製取消註解即可使用）
+  # --------------------------------------------------------
+  # - name: 來源名稱
+  #   url: "https://..."
+  #   sheets: [Items] # 可選：Levels, Edges, Endings, Events, Characters, Builds, Enemies, Items, Recipes, Perks, Quests, QuestSteps, Skills, Statuses, Shops, Mechanics
+  #   note: 選填說明
