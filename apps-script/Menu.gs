@@ -5,10 +5,26 @@
 const LOG_SHEET_NAME = '更新日誌 Changelog'; // 若分頁標籤叫 Changelog 請改這裡
 const SCOPE_COL = 5; // 「影響範圍 / 分頁」所在欄號（E 欄 = 5）
 
+// 外部參考來源：角色專武收集表（供「同步專武／任務超連結」使用）
+const SIG_SOURCE_SPREADSHEET_ID = '1wEWQtTxRurjMk5s8amWQpkbOUTBY6pk8WTxykSw9Rgk';
+const SIG_ATLAS_SHEET_NAME = '專武圖鑑';
+const SIG_QUEST_SHEET_NAME = '2專任務';
+
+// Wiki 角色顯示名 → 專武收集表異名對照
+const CHAR_SOURCE_ALIAS = {
+  理查: '查理',
+  無名特工: '口口口',
+  'O₂': 'O2',
+  lris: 'Iris',
+  糸青: '系青',
+  Tamtpd: 'Tmatpd',
+};
+
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('維護工具')
     .addItem('同步樓層 Wiki 網址', 'syncLevelWikiUrls')
+    .addItem('同步專武／任務超連結', 'syncCharacterSigLinks')
     .addItem('更新範圍選單', 'updateScopeDropdown')
     .addToUi();
 }
@@ -110,4 +126,146 @@ function updateScopeDropdown() {
 
   logSheet.getRange(startRow, SCOPE_COL, numRows, 1).setDataValidation(rule);
   SpreadsheetApp.getActive().toast('已更新「影響範圍」下拉選單！', '維護工具', 3);
+}
+
+/**
+ * 讀取外部「角色專武收集表」的『專武圖鑑』與『2專任務』最新列號，
+ * 批次重建 Characters 分頁的一專、二專、特專與二專任務 Rich Text 超連結
+ */
+function syncCharacterSigLinks() {
+  const ui = SpreadsheetApp.getUi();
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('Characters');
+  if (!sheet) {
+    ui.alert('找不到名為「Characters」的分頁。');
+    return;
+  }
+
+  const cfg = SHEET_CONFIG.Characters;
+  const startRow = HEADER_ROWS + 1;
+  const lastRow = sheet.getLastRow();
+  if (lastRow < startRow) {
+    ss.toast('Characters 分頁目前沒有資料列。', '維護工具', 3);
+    return;
+  }
+
+  let srcSs;
+  try {
+    srcSs = SpreadsheetApp.openById(SIG_SOURCE_SPREADSHEET_ID);
+  } catch (err) {
+    ui.alert(`無法開啟來源試算表（${SIG_SOURCE_SPREADSHEET_ID}）：\n${err.message}`);
+    return;
+  }
+
+  const findSheetTrimmed = (targetName) =>
+    srcSs.getSheets().find((s) => s.getName().trim() === targetName);
+
+  const atlasSheet = findSheetTrimmed(SIG_ATLAS_SHEET_NAME);
+  const questSheet = findSheetTrimmed(SIG_QUEST_SHEET_NAME);
+  if (!atlasSheet || !questSheet) {
+    ui.alert(`來源試算表缺少「${SIG_ATLAS_SHEET_NAME}」或「${SIG_QUEST_SHEET_NAME}」分頁。`);
+    return;
+  }
+
+  const atlasGid = atlasSheet.getSheetId();
+  const questGid = questSheet.getSheetId();
+  const baseUrl = `https://docs.google.com/spreadsheets/d/${SIG_SOURCE_SPREADSHEET_ID}/edit`;
+  const makeAtlasUrl = (rowNum) => `${baseUrl}?gid=${atlasGid}#gid=${atlasGid}&range=A${rowNum}:F${rowNum}`;
+  const makeQuestUrl = (rowNum) => `${baseUrl}?gid=${questGid}#gid=${questGid}&range=A${rowNum}:I${rowNum}`;
+
+  // 1. 讀取『專武圖鑑』A:C 建查表索引
+  const atlasByCharKind = new Map();
+  const atlasByItem = new Map();
+  const atlasLastRow = atlasSheet.getLastRow();
+  if (atlasLastRow >= 2) {
+    const atlasVals = atlasSheet.getRange(2, 1, atlasLastRow - 1, 3).getDisplayValues();
+    atlasVals.forEach(([chRaw, kindRaw, itemRaw], idx) => {
+      const rowNum = idx + 2;
+      const ch = chRaw.trim();
+      const kind = kindRaw.trim();
+      const item = itemRaw.trim();
+      if (ch && kind && !atlasByCharKind.has(`${ch}|${kind}`)) {
+        atlasByCharKind.set(`${ch}|${kind}`, rowNum);
+      }
+      if (item && !atlasByItem.has(item)) {
+        atlasByItem.set(item, rowNum);
+      }
+    });
+  }
+
+  // 2. 讀取『2專任務』A:B 建查表索引
+  const questByChar = new Map();
+  const questByName = new Map();
+  const questLastRow = questSheet.getLastRow();
+  if (questLastRow >= 2) {
+    const questVals = questSheet.getRange(2, 1, questLastRow - 1, 2).getDisplayValues();
+    questVals.forEach(([chRaw, qRaw], idx) => {
+      const rowNum = idx + 2;
+      const ch = chRaw.trim();
+      const q = qRaw.trim();
+      if (ch && !questByChar.has(ch)) questByChar.set(ch, rowNum);
+      if (q && !questByName.has(q)) questByName.set(q, rowNum);
+    });
+  }
+
+  // 3. 讀取 Characters 相關欄位（1 次讀取 B..AA，只寫回 4 個超連結欄）
+  const numRows = lastRow - startRow + 1;
+  const minCol = cfg.levelCol;
+  const maxCol = Math.max(cfg.sig1Col, cfg.sig2Col, cfg.sig2QuestCol, cfg.specialSigCol);
+  const vals = sheet.getRange(startRow, minCol, numRows, maxCol - minCol + 1).getDisplayValues();
+
+  const buildCell = (text, url) => {
+    const builder = SpreadsheetApp.newRichTextValue().setText(text);
+    if (text && url) builder.setLinkUrl(url);
+    return [builder.build()];
+  };
+
+  const sig1Rich = [];
+  const sig2Rich = [];
+  const questRich = [];
+  const specialRich = [];
+  let linkedCount = 0;
+  let unmatchedCount = 0;
+
+  const resolveLink = (text, rowNum, urlMaker) => {
+    if (!text) return buildCell('', '');
+    if (rowNum) {
+      linkedCount++;
+      return buildCell(text, urlMaker(rowNum));
+    }
+    unmatchedCount++;
+    return buildCell(text, '');
+  };
+
+  for (let i = 0; i < numRows; i++) {
+    const row = vals[i];
+    const charName = row[cfg.levelCol - minCol].trim();
+    const srcName = CHAR_SOURCE_ALIAS[charName] || charName;
+
+    const sig1 = row[cfg.sig1Col - minCol].trim();
+    const sig2 = row[cfg.sig2Col - minCol].trim();
+    const quest = row[cfg.sig2QuestCol - minCol].trim();
+    const special = row[cfg.specialSigCol - minCol].trim();
+
+    const sig1Row = sig1 ? (atlasByCharKind.get(`${srcName}|1專`) || atlasByItem.get(sig1)) : null;
+    const sig2Row = sig2 ? (atlasByCharKind.get(`${srcName}|2專`) || atlasByItem.get(sig2)) : null;
+    const questRow = quest ? (questByChar.get(srcName) || questByName.get(quest)) : null;
+    const specialRow = special ? (atlasByCharKind.get(`${srcName}|特別`) || atlasByItem.get(special)) : null;
+
+    sig1Rich.push(resolveLink(sig1, sig1Row, makeAtlasUrl));
+    sig2Rich.push(resolveLink(sig2, sig2Row, makeAtlasUrl));
+    questRich.push(resolveLink(quest, questRow, makeQuestUrl));
+    specialRich.push(resolveLink(special, specialRow, makeAtlasUrl));
+  }
+
+  sheet.getRange(startRow, cfg.sig1Col, numRows, 1).setRichTextValues(sig1Rich);
+  sheet.getRange(startRow, cfg.sig2Col, numRows, 1).setRichTextValues(sig2Rich);
+  sheet.getRange(startRow, cfg.sig2QuestCol, numRows, 1).setRichTextValues(questRich);
+  sheet.getRange(startRow, cfg.specialSigCol, numRows, 1).setRichTextValues(specialRich);
+
+  ss.toast(
+    `已同步專武／任務超連結（成功 ${linkedCount} 筆，未匹配 ${unmatchedCount} 筆）！`,
+    '維護工具',
+    5
+  );
 }
