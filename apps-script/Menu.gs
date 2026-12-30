@@ -111,8 +111,8 @@ function updateScopeDropdown() {
   const startRow = 2; // 假設第 1 列是表頭，資料從第 2 列開始
   const numRows = Math.max(1, logSheet.getMaxRows() - startRow + 1);
 
-  // 抓取所有分頁名稱（排除更新日誌本身與指定分頁）
-  const excludeSheets = [logSheet.getName(), 'AI 爬蟲摘要 Crawl Summary'];
+  // 抓取所有分頁名稱（排除更新日誌本身）
+  const excludeSheets = [logSheet.getName()];
   const sheetNames = ss
     .getSheets()
     .map((s) => s.getName())

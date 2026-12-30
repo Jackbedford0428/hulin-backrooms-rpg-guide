@@ -6,7 +6,6 @@
 // 不想透過 API 公開出去的分頁
 const EXCLUDED_SHEETS = [
   '更新日誌 Changelog',
-  'AI 爬蟲摘要 Crawl Summary',
 ];
 
 // 所有分頁都排除的純試算表 UI 欄位
