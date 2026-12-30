@@ -55,11 +55,11 @@ const SHEET_CONFIG = {
   },
   Characters: {
     levelCol: col('B'), // 角色名稱 Character（含 Fandom Wiki 超連結）
-    wikiUrlCol: col('AD'), // 最右側純文字 Wiki URL 欄（可隱藏，供超連結同步工具使用）
+    wikiUrlCol: col('AB'), // 最右側純文字 Wiki URL 欄（可隱藏，供超連結同步工具使用）
     sig1Col: col('U'), // 一專 Sig. 1
-    sig2Col: col('X'), // 二專 Sig. 2
-    sig2QuestCol: col('Y'), // 二專任務 Sig. 2 Quest
-    specialSigCol: col('AA'), // 特殊專武 Special Sig.
+    sig2Col: col('W'), // 二專 Sig. 2
+    sig2QuestCol: col('X'), // 二專任務 Sig. 2 Quest
+    specialSigCol: col('Y'), // 特殊專武 Special Sig.
     checkboxCols: cols('D', 'E', 'F'), // 所有 checkbox 欄（Verified、Revision、Deletion）
   },
 };

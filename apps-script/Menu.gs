@@ -149,6 +149,18 @@ function syncCharacterSigLinks() {
     return;
   }
 
+  // 依第 1 列表頭動態定位欄號（避免增刪欄位後寫錯欄），找不到才退回 Config 設定
+  const headerVals = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0];
+  const findColByHeader = (firstLine, fallbackCol) => {
+    const idx = headerVals.findIndex((h) => String(h).split('\n')[0].trim() === firstLine);
+    return idx >= 0 ? idx + 1 : fallbackCol;
+  };
+  const charCol = findColByHeader('角色名稱', cfg.levelCol);
+  const sig1Col = findColByHeader('一專', cfg.sig1Col);
+  const sig2Col = findColByHeader('二專', cfg.sig2Col);
+  const sig2QuestCol = findColByHeader('二專任務', cfg.sig2QuestCol);
+  const specialSigCol = findColByHeader('特殊專武', cfg.specialSigCol);
+
   let srcSs;
   try {
     srcSs = SpreadsheetApp.openById(SIG_SOURCE_SPREADSHEET_ID);
@@ -208,10 +220,10 @@ function syncCharacterSigLinks() {
     });
   }
 
-  // 3. 讀取 Characters 相關欄位（1 次讀取 B..AA，只寫回 4 個超連結欄）
+  // 3. 讀取 Characters 相關欄位（1 次讀取 B..目標最右欄，只寫回 4 個超連結欄）
   const numRows = lastRow - startRow + 1;
-  const minCol = cfg.levelCol;
-  const maxCol = Math.max(cfg.sig1Col, cfg.sig2Col, cfg.sig2QuestCol, cfg.specialSigCol);
+  const minCol = charCol;
+  const maxCol = Math.max(sig1Col, sig2Col, sig2QuestCol, specialSigCol);
   const vals = sheet.getRange(startRow, minCol, numRows, maxCol - minCol + 1).getDisplayValues();
 
   const buildCell = (text, url) => {
@@ -239,13 +251,13 @@ function syncCharacterSigLinks() {
 
   for (let i = 0; i < numRows; i++) {
     const row = vals[i];
-    const charName = row[cfg.levelCol - minCol].trim();
+    const charName = row[charCol - minCol].trim();
     const srcName = CHAR_SOURCE_ALIAS[charName] || charName;
 
-    const sig1 = row[cfg.sig1Col - minCol].trim();
-    const sig2 = row[cfg.sig2Col - minCol].trim();
-    const quest = row[cfg.sig2QuestCol - minCol].trim();
-    const special = row[cfg.specialSigCol - minCol].trim();
+    const sig1 = row[sig1Col - minCol].trim();
+    const sig2 = row[sig2Col - minCol].trim();
+    const quest = row[sig2QuestCol - minCol].trim();
+    const special = row[specialSigCol - minCol].trim();
 
     const sig1Row = sig1 ? (atlasByCharKind.get(`${srcName}|1專`) || atlasByItem.get(sig1)) : null;
     const sig2Row = sig2 ? (atlasByCharKind.get(`${srcName}|2專`) || atlasByItem.get(sig2)) : null;
@@ -258,10 +270,10 @@ function syncCharacterSigLinks() {
     specialRich.push(resolveLink(special, specialRow, makeAtlasUrl));
   }
 
-  sheet.getRange(startRow, cfg.sig1Col, numRows, 1).setRichTextValues(sig1Rich);
-  sheet.getRange(startRow, cfg.sig2Col, numRows, 1).setRichTextValues(sig2Rich);
-  sheet.getRange(startRow, cfg.sig2QuestCol, numRows, 1).setRichTextValues(questRich);
-  sheet.getRange(startRow, cfg.specialSigCol, numRows, 1).setRichTextValues(specialRich);
+  sheet.getRange(startRow, sig1Col, numRows, 1).setRichTextValues(sig1Rich);
+  sheet.getRange(startRow, sig2Col, numRows, 1).setRichTextValues(sig2Rich);
+  sheet.getRange(startRow, sig2QuestCol, numRows, 1).setRichTextValues(questRich);
+  sheet.getRange(startRow, specialSigCol, numRows, 1).setRichTextValues(specialRich);
 
   ss.toast(
     `已同步專武／任務超連結（成功 ${linkedCount} 筆，未匹配 ${unmatchedCount} 筆）！`,
