@@ -10,9 +10,10 @@ const SIG_SOURCE_SPREADSHEET_ID = '1wEWQtTxRurjMk5s8amWQpkbOUTBY6pk8WTxykSw9Rgk'
 const SIG_ATLAS_SHEET_NAME = '專武圖鑑';
 const SIG_QUEST_SHEET_NAME = '2專任務';
 
-// Wiki 角色顯示名 → 專武收集表異名對照
+// 角色顯示名 → 專武收集表異名對照
 const CHAR_SOURCE_ALIAS = {
   理查: '查理',
+  '□□□': '口口口',
   無名特工: '口口口',
   'O₂': 'O2',
   lris: 'Iris',
